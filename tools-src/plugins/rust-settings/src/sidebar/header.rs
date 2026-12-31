@@ -2,11 +2,11 @@
 
 use super::*;
 
-/// Layout and both hit tests share the same rectangles, including the former gap.
+/// Layout and both hit tests share the same rectangles, including the gap.
 pub(super) fn header(dpi: i32, show_mini: bool) -> (RECT, Option<RECT>) {
     let p = |v: i32| v * dpi / 96;
-    let logo = RECT { left: p(16), top: p(16), right: p(if show_mini { SIDE - 66 } else { SIDE - 16 }), bottom: p(72) };
-    let button = show_mini.then(|| RECT { left: p(SIDE - 60), right: p(SIDE - 16), ..logo });
+    let logo = RECT { left: p(16), top: p(18), right: p(if show_mini { SIDE - 58 } else { SIDE - 16 }), bottom: p(52) };
+    let button = show_mini.then(|| RECT { left: p(SIDE - 50), right: p(SIDE - 16), ..logo });
     (logo, button)
 }
 
@@ -17,18 +17,16 @@ pub(crate) fn header_at(dpi: i32, show_mini: bool, x: i32, y: i32) -> Option<Nav
     else { within(logo).then_some(Nav::Logo) }
 }
 
-pub(super) fn labels(ink: &mut Ink, lg: RECT, mini: Option<RECT>, dpi: i32, t: &Theme) {
+pub(super) fn labels(ink: &mut Ink, lg: RECT, mini: Option<RECT>, dpi: i32, t: &Theme, home: bool) {
     let p = |v: i32| v * dpi / 96;
-    ink.icon(17.0, "\u{E713}", RECT { left: lg.left + p(10), top: lg.top + p(12), right: lg.left + p(42), bottom: lg.top + p(44) }, t.on_accent, DT_CENTER);
-    if let Some(rect) = mini { mini_label(ink, rect, dpi, t); }
-    let tx = lg.left + p(48);
-    ink.bold(14.0, tr!("rust_settings.settings_2"), RECT { left: tx, top: lg.top + p(9), right: lg.right - p(8), bottom: lg.top + p(29) }, t.fg, DT_LEFT);
-    ink.body(12.0, tr!("rust_settings.system_overview"), RECT { left: tx, top: lg.top + p(28), right: lg.right - p(8), bottom: lg.top + p(47) }, t.dim, DT_LEFT);
+    let icon_col = if home { t.accent } else { mix(t.dim, t.fg, 0.65) };
+    let text_col = if home || t.square { t.fg } else { mix(t.dim, t.fg, 0.85) };
+    ink.icon(16.0, "\u{E80F}", RECT { left: lg.left + p(8), right: lg.left + p(28), ..lg }, icon_col, DT_CENTER);
+    let title = winrust_common::t!("Обзор", "Overview", ar: "نظرة عامة", ja: "概要", pt: "Visão geral", zh: "概览", cs: "Přehled", es: "Resumen", de: "Übersicht", fr: "Aperçu", tr: "Genel bakış", tw: "概覽", ko: "개요", uk: "Огляд", pl: "Przegląd");
+    ink.body(13.5, title, RECT { left: lg.left + p(36), right: lg.right - p(8), ..lg }, text_col, DT_LEFT);
+    if let Some(rect) = mini { mini_label(ink, rect, t); }
 }
 
-fn mini_label(ink: &mut Ink, mini: RECT, dpi: i32, t: &Theme) {
-    let p = |v: i32| v * dpi / 96;
-    let mini_ink = if t.light || t.square { t.fg } else { mix(t.accent, t.fg, 0.35) };
-    ink.icon(17.0, "\u{E8E2}", RECT { top: mini.top + p(7), bottom: mini.top + p(31), ..mini }, mini_ink, DT_CENTER);
-    ink.bold(11.0, tr!("rust_settings.mini"), RECT { top: mini.top + p(30), bottom: mini.bottom - p(6), ..mini }, t.fg, DT_CENTER);
+fn mini_label(ink: &mut Ink, mini: RECT, t: &Theme) {
+    ink.icon(14.0, "\u{E8E2}", mini, mix(t.dim, t.fg, 0.65), DT_CENTER);
 }

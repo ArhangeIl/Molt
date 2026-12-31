@@ -12,11 +12,11 @@ use groups::{entries_with, first_item, page_group, total_height};
 use header::header;
 pub(super) use header::header_at;
 
-pub(super) const NAV_TOP: i32 = 138;
-pub(super) const NAV_H: i32 = 32;
+pub(super) const NAV_TOP: i32 = 104;
+pub(super) const NAV_H: i32 = 28;
 const FOOT: i32 = 62; // the user's strip at the bottom
 /// Top and bottom of the search pill.
-pub(super) const SEARCH: (i32, i32) = (92, 122);
+pub(super) const SEARCH: (i32, i32) = (62, 92);
 pub(super) const NAV_SEARCH: i32 = 102;
 
 /// What the pointer is over in the sidebar.
@@ -182,7 +182,6 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
     let hot = |n: Nav| if a.nav_hover == Some(n) { 1.0 } else { 0.0 };
     let (lg, mini) = header(a.dpi, mini::button_visible());
     let (sp, us, foot) = (search_pill(a.dpi), user_pill(ch, a.dpi), ch - p(FOOT));
-    let tint = |c: u32| if t.themed { mix(t.fg, t.accent, 0.22) } else if t.square { t.accent } else if t.light { c } else { mix(c, rgb(255, 255, 255), 0.3) };
     let row = |i: usize| RECT { left: p(16), top: p(NAV_TOP + tops[i]) - scroll, right: p(SIDE - 16), bottom: p(NAV_TOP + tops[i + 1] - 3) - scroll };
     let shown = |r: &RECT| r.bottom > p(NAV_TOP) && r.top < foot;
     let current = |e: &find::Hit| !a.home && e.page == a.page && e.name.is_empty();
@@ -203,17 +202,13 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
         };
         glass::with_canvas(mem, |g| {
             if let Some(mini) = mini {
-                glass::card(g, mini, t, rd(22));
-                glass::fill_rounded_on(g, mini, t.accent, 0.1 + 0.14 * hot(Nav::Mini), rd(22));
+                glass::field(g, mini, t, rd(16), hot(Nav::Mini));
             }
-            glass::card(g, lg, t, rd(24));
             if a.home {
-                glass::chosen(g, lg, t, rd(24));
+                glass::chosen(g, lg, t, rd(16));
             } else {
-                glass::fill_rounded_on(g, lg, t.fg, 0.05 * hot(Nav::Logo), rd(24));
+                glass::fill_rounded_on(g, lg, t.fg, 0.07 * hot(Nav::Logo), rd(16));
             }
-            let mark = RECT { left: lg.left + p(10), top: lg.top + p(12), right: lg.left + p(42), bottom: lg.top + p(44) };
-            glass::fill_rounded_on(g, mark, if t.light || t.themed { t.accent } else { mix(t.accent, rgb(255, 255, 255), 0.25) }, if t.square || t.themed { 1.0 } else { 0.75 }, rd(16));
             glass::field(g, sp, t, rd(30), hot(Nav::Search));
             if searching {
                 let r = RECT { left: sp.left + 1, top: sp.top + 1, right: sp.right - 1, bottom: sp.bottom - 1 };
@@ -222,7 +217,7 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
             glass::fill_rounded_on(g, RECT { left: p(16), top: foot, right: p(SIDE - 16), bottom: foot + 1 }, t.fg, 0.13, 0);
             glass::field(g, us, t, rd(16), hot(Nav::User));
         });
-        header::labels(ink, lg, mini, a.dpi, t);
+        header::labels(ink, lg, mini, a.dpi, t, a.home);
         ink.icon(14.0, "\u{E721}", RECT { right: sp.left + p(30), ..sp }, t.dim, DT_CENTER);
         if !searching {
             ink.body(13.5, search_placeholder_for(lang!()), search_placeholder_rect(a.dpi), t.dim, DT_LEFT);
@@ -230,8 +225,8 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
         }
         let user = user_name();
         let face = RECT { left: us.left + p(6), top: us.top + p(5), right: us.left + p(28), bottom: us.top + p(27) };
-        glass::with_canvas(mem, |g| glass::fill_rounded_on(g, face, if t.square || t.themed { t.accent } else { rgb(132, 120, 226) }, 1.0, rd(22)));
-        ink.bold(12.0, &user.chars().next().map_or(String::new(), |c| c.to_uppercase().to_string()), face, t.on_accent, DT_CENTER);
+        glass::with_canvas(mem, |g| glass::fill_rounded_on(g, face, mix(t.bg, t.fg, 0.16), 1.0, rd(22)));
+        ink.bold(12.0, &user.chars().next().map_or(String::new(), |c| c.to_uppercase().to_string()), face, t.fg, DT_CENTER);
         ink.body(13.5, &user, RECT { left: face.right + p(9), right: us.right - p(10), ..us }, t.fg, DT_LEFT);
 
         // the list, cut at its top and at the user's strip
@@ -263,9 +258,10 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
                     ink.bold(11.0, g.title(), RECT { left: r.left + p(8), top, right: r.right - p(8), bottom: p(NAV_TOP + tops[i + 1]) - scroll }, t.dim, DT_LEFT);
                 }
                 Entry::Item(e) => {
-                    let (glyph, color) = ICONS[e.page];
+                    let (glyph, _) = ICONS[e.page];
                     let on = current(e);
-                    ink.icon(16.0, glyph, RECT { left: r.left + p(8), right: r.left + p(28), ..r }, tint(color), DT_CENTER);
+                    let icon_col = if on { t.accent } else { mix(t.dim, t.fg, 0.65) };
+                    ink.icon(16.0, glyph, RECT { left: r.left + p(8), right: r.left + p(28), ..r }, icon_col, DT_CENTER);
                     let room = badges.iter().find(|b| b.0 == i).map_or(0, |b| b.2 + p(6));
                     ink.body(13.5, &line_text(e, &list, &a.pages), RECT { left: r.left + p(36), right: r.right - p(8) - room, ..r }, if on || t.square { t.fg } else { mix(t.dim, t.fg, 0.8) }, DT_LEFT);
                 }
@@ -276,7 +272,7 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
             match b {
                 overview::Badge::Good(s) => ink.body(12.0, s, r, t.online.unwrap_or_else(|| good(t)), DT_CENTER),
                 overview::Badge::Plain(s) => ink.body(12.0, s, r, mix(t.dim, t.fg, 0.5), DT_CENTER),
-                overview::Badge::Ok => ink.icon(14.0, "\u{E73E}", r, good(t), DT_CENTER),
+                overview::Badge::Ok => ink.icon(14.0, "\u{E73E}", r, mix(t.dim, t.fg, 0.65), DT_CENTER),
                 overview::Badge::Warn => ink.icon(14.0, "\u{E7BA}", r, warn(t), DT_CENTER),
             }
         }
@@ -285,6 +281,17 @@ pub(super) unsafe fn paint(mem: HDC, a: &App, t: &Theme, ch: i32, searching: boo
         }
         ink.clip = whole;
         RestoreDC(mem, saved);
+    }
+}
+
+pub(super) unsafe fn paint_fade(mem: HDC, a: &App, ch: i32) {
+    let list = entries(&a.pages, &a.nav_query);
+    let max = max_scroll(&list, ch * 96 / a.dpi.max(1));
+    if max > 0 && a.nav_scroll < max {
+        let p = |v: i32| v * a.dpi / 96;
+        let foot = ch - p(FOOT);
+        let r = RECT { left: p(4), top: (foot - p(18)).max(p(NAV_TOP)), right: p(SIDE - 4), bottom: foot };
+        unsafe { glass::fade_edge(mem, r) };
     }
 }
 
@@ -380,11 +387,11 @@ mod tests {
             let tall = NAV_TOP + total_height(&list) + 6 + FOOT;
             let ch = p(tall);
             let hit = |y: i32| at(&a, p(SIDE / 2), y, ch);
-            assert_eq!(at(&a, p(SIDE - 38), p(44), ch), Some(Nav::Mini));
+            assert_eq!(at(&a, p(SIDE - 38), p(35), ch), Some(Nav::Mini));
             let (logo, button) = header(dpi, true);
             assert!(logo.right < button.unwrap().left);
             assert!(button.unwrap().bottom < search_pill(dpi).top);
-            assert_eq!((hit(p(40)), hit(p(100)), hit(ch - p(30))), (Some(Nav::Logo), Some(Nav::Search), Some(Nav::User)));
+            assert_eq!((hit(p(35)), hit(p(75)), hit(ch - p(30))), (Some(Nav::Logo), Some(Nav::Search), Some(Nav::User)));
             for (i, entry) in list.iter().enumerate() {
                 let mid = p(NAV_TOP + (tops[i] + tops[i + 1]) / 2);
                 let expected = entry.is_item().then_some(Nav::Item(i));

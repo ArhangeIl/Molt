@@ -18,9 +18,11 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
     let dc = FRAME.with(|f| f.get(wdc, cr.right, cr.bottom));
     if dc.is_null() { EndPaint(hwnd, &ps); return; }
     BUSY.set(false);
-    let bg = CreateSolidBrush(pal().bg);
-    FillRect(dc, &cr, bg);
-    DeleteObject(bg);
+    let nav_bg = if winrust_common::style::style().square() { pal().bg } else { mix(pal().bg, pal().text, 0.028) };
+    fill_rect_solid(dc, &cr, nav_bg);
+    if !winrust_common::style::style().square() && !winrust_common::style::style().light() {
+        winrust_common::style::frosted(dc, hwnd, cr, 0.16);
+    }
     winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
     SetBkMode(dc, TRANSPARENT as i32);
     let label = |px, weight| kept_font(text_size::dip(px), weight, ui_face()) as HFONT;
@@ -50,8 +52,10 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
             let r = rc(sc(8), y, right, y + hgt);
             let (th, ta) = (hv(5000 + i as i32, hot == i as i32), hv(6000 + i as i32, here == Some(i)));
             let p = press_t(5000 + i as i32);
-            if th.max(ta) > 0.01 || p > 0.0 { fill(dc, r, mix(mix(mix(pal().bg, pal().hover, th), pal().active, ta), pal().accent, 0.3 * p), sc(10)); }
-            if ta > 0.01 { fill(dc, rc(r.left, y + sc(10), r.left + sc(3), y + hgt - sc(10)), mix(pal().active, pal().accent, ta), sc(3)); }
+            if ta > 0.01 { fill_alpha(dc, r, pal().active, ta * 0.94, sc(10)); }
+            if th > 0.01 && ta < 0.98 { fill_alpha(dc, r, pal().hover, th * (1.0 - ta) * 0.90, sc(10)); }
+            if p > 0.01 { fill_alpha(dc, r, pal().accent, p * 0.30, sc(10)); }
+            if ta > 0.01 { fill_alpha(dc, rc(r.left, y + sc(10), r.left + sc(3), y + hgt - sc(10)), pal().accent, ta, sc(3)); }
             let label = labels::color(&it.path);
             let is_fav = it.glyph == FAVORITE_GLYPH;
             let expandable = nav_tree::row_expandable(it);

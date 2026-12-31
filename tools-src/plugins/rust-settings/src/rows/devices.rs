@@ -286,12 +286,12 @@ pub(crate) fn power_rows() -> Vec<Row> {
             head(tr!("rust_settings.storage")),
             hinted(toggle_row(tr!("rust_settings.storage_sense_auto_cleanup"), STORAGE_SENSE, "01", 1, 0), tr!("rust_settings.automatically_deletes_temporary_files_an")),
         ],
-        power::drives()
+        power::drives_cached(ping)
             .into_iter()
             .map(|(l, free, total)| {
                 // "Drive C: · Samsung SSD 990 PRO 2TB · SSD": the disk's model and type when Windows reports them
                 let drive = drive_name(l);
-                let label = match disk::text(l, total) {
+                let label = match disk::text_cached(l, total, ping) {
                     Some(d) => format!("{drive} · {d}"),
                     None => drive,
                 };

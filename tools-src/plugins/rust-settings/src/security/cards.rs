@@ -31,11 +31,15 @@ pub(super) fn shown_cards() -> Rc<Vec<CardInfo>> {
     c
 }
 
-/// No card asks for attention (old entries of the history aside); None until Defender has answered.
-pub(crate) fn all_good() -> Option<bool> {
+/// First active warning summary (old entries of history aside); `None` until Defender answers.
+pub(crate) fn active_issue() -> Option<Option<String>> {
     let list = cards();
     def_snapshot()?;
-    Some(!list.iter().any(|c| c.badge == Badge::Warn && c.target != CardTarget::View(SecView::History)))
+    Some(
+        list.into_iter()
+            .find(|c| c.badge == Badge::Warn && c.target != CardTarget::View(SecView::History))
+            .map(|c| format!("{} — {}", c.title, c.sub)),
+    )
 }
 
 pub(super) fn cards() -> Vec<CardInfo> {
@@ -65,7 +69,7 @@ pub(super) fn cards() -> Vec<CardInfo> {
     };
     let hvci_restart = hvci_needs_restart(hvci_on(), hvci_running());
     let sec_boot = sys::dword(HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled") == Some(1);
-    let dev_badge = if hvci_restart || hvci_on() == Some(false) { Badge::Warn } else if sec_boot { Badge::Ok } else { Badge::None };
+    let dev_badge = if hvci_restart { Badge::Warn } else if sec_boot { Badge::Ok } else { Badge::None };
     let dev_sub = if hvci_restart {
         tr!("rust_settings.restart_required_for_memory_integrity")
     } else {

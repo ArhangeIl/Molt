@@ -102,7 +102,7 @@ struct Back {
     dc: HDC,
     bmp: HBITMAP,
     old: HGDIOBJ,
-    key: Key,
+    key: (Key, i32, i32),
 }
 
 impl Drop for Back {
@@ -115,16 +115,28 @@ impl Drop for Back {
     }
 }
 
-thread_local! { static BACK: RefCell<Option<Back>> = const { RefCell::new(None) } }
+thread_local! {
+    static BACK: RefCell<Option<Back>> = const { RefCell::new(None) };
+    static MOVING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn set_moving(moving: bool) {
+    MOVING.set(moving);
+}
 
 /// Copies the picture behind everything (background, sidebar, header line) to `mem`, drawing it first when the window's
-/// size, colours, style, grain or Aurora setting changed.
-pub(crate) unsafe fn backdrop(mem: HDC, cw: i32, ch: i32, t: &Theme, dpi: i32) {
-    let key = back_key(cw, ch, dpi, t, style::style(), t.glass, style::atmos::config().grain);
+/// size, colours, style, grain, screen position or Aurora setting changed.
+pub(crate) unsafe fn backdrop(mem: HDC, hwnd: HWND, cw: i32, ch: i32, t: &Theme, dpi: i32) {
+    let mut wr: RECT = unsafe { std::mem::zeroed() };
+    let (wx, wy) = if !hwnd.is_null() && unsafe { GetWindowRect(hwnd, &mut wr) } != 0 { (wr.left / 16, wr.top / 16) } else { (0, 0) };
+    let base_key = back_key(cw, ch, dpi, t, style::style(), t.glass, style::atmos::config().grain);
+    let key = (base_key, wx, wy);
+    let moving = MOVING.get();
     BACK.with_borrow_mut(|b| unsafe {
-        if b.as_ref().is_none_or(|b| b.key != key) {
+        let reuse = b.as_ref().is_some_and(|b| b.key == key || (moving && b.key.0 == base_key));
+        if !reuse {
             *b = None;
-            *b = draw_back(mem, key, t);
+            *b = draw_back(mem, hwnd, key, t);
         }
         match b {
             Some(b) => _ = BitBlt(mem, 0, 0, cw, ch, b.dc, 0, 0, SRCCOPY),
@@ -133,7 +145,8 @@ pub(crate) unsafe fn backdrop(mem: HDC, cw: i32, ch: i32, t: &Theme, dpi: i32) {
     });
 }
 
-unsafe fn draw_back(like: HDC, key: Key, t: &Theme) -> Option<Back> {
+unsafe fn draw_back(like: HDC, hwnd: HWND, full_key: (Key, i32, i32), t: &Theme) -> Option<Back> {
+    let key = full_key.0;
     let (cw, ch, dpi, _, _, style, aurora_on, matte) = key;
     if cw <= 0 || ch <= 0 {
         return None;
@@ -142,15 +155,17 @@ unsafe fn draw_back(like: HDC, key: Key, t: &Theme) -> Option<Back> {
     unsafe {
         let (bmp, bits) = dib(like, cw, ch)?;
         let dc = CreateCompatibleDC(like);
-        let back = Back { dc, bmp, old: SelectObject(dc, bmp as _), key };
+        let back = Back { dc, bmp, old: SelectObject(dc, bmp as _), key: full_key };
         let all = RECT { left: 0, top: 0, right: cw, bottom: ch };
         let side = p(SIDE);
+        let unified_dark = matches!(style, Style::Normal | Style::Dock | Style::Win11Dark | Style::Win7Dark);
         if let Some((surface, _)) = matte {
             style::atmos::fill(dc, 0, 0, side.min(cw), ch, t.bg);
             if cw > side { style::atmos::fill(dc, side, 0, cw - side, ch, surface); }
         } else {
             let dst = std::slice::from_raw_parts_mut(bits, cw as usize * ch as usize);
-            write_backdrop_pixels(dst, cw as usize, ch as usize, t.bg, if t.light { 0.45 } else { 1.0 }, style, aurora_on);
+            let show_glows = aurora_on && !unified_dark;
+            write_backdrop_pixels(dst, cw as usize, ch as usize, t.bg, if t.light { 0.45 } else { 1.0 }, style, show_glows);
         }
         if matte.is_none() && !aurora_style_for(style) {
             let saved = SaveDC(dc);
@@ -158,13 +173,24 @@ unsafe fn draw_back(like: HDC, key: Key, t: &Theme) -> Option<Back> {
             style::backdrop(dc, RECT { left: p(SIDE), ..all }, dpi as f32 / 96.0); // the names in the sidebar stay on a plain colour
             RestoreDC(dc, saved);
         }
+        if matte.is_none() && unified_dark && !t.square && !t.light {
+            let side_r = RECT { right: side.min(cw), ..all };
+            let page_r = RECT { left: side.min(cw), ..all };
+            style::frosted(dc, hwnd, side_r, 0.17);
+            style::frosted(dc, hwnd, page_r, 0.07);
+        }
         with_canvas(dc, |g| {
             let line = if t.light { 0.10 } else { 0.13 };
             if matte.is_none() {
-                fill_rounded_on(g, RECT { right: side, ..all }, if t.light { WHITE } else { t.fg }, if t.light { 0.30 } else { 0.055 }, 0);
+                let side_r = RECT { right: side, ..all };
+                if t.light {
+                    fill_rounded_on(g, side_r, WHITE, 0.30, 0);
+                } else {
+                    gradient(g, side_r, argb(mix(t.bg, t.fg, 0.045), 0.72), argb(mix(t.bg, t.fg, 0.018), 0.72), 0, false);
+                }
             }
-            fill_rounded_on(g, RECT { left: side, right: side + 1, ..all }, t.fg, line, 0);
-            fill_rounded_on(g, RECT { left: side + 1, top: p(HEAD) - 1, right: cw, bottom: p(HEAD) }, t.fg, line, 0);
+            fill_rounded_on(g, RECT { left: side, right: side + 1, ..all }, t.sep, if t.light { 1.0 } else { 0.9 }, 0);
+            fill_rounded_on(g, RECT { left: side + 1, top: p(HEAD) - 1, right: cw, bottom: p(HEAD) }, t.fg, line * 0.7, 0);
         });
         GdiFlush(); // the pixels are read back by the copies below
         Some(back)
@@ -182,6 +208,28 @@ pub(crate) unsafe fn fade(mem: HDC, r: RECT, a: f32) {
         if let Some(b) = b {
             let f = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: 0 };
             unsafe { GdiAlphaBlend(mem, r.left, r.top, w, h, b.dc, r.left, r.top, w, h, f) };
+        }
+    });
+}
+
+/// Soft vertical fade back into `BACK` at the bottom edge of a clipped scroll list.
+pub(crate) unsafe fn fade_edge(mem: HDC, r: RECT) {
+    let h = r.bottom - r.top;
+    let w = r.right - r.left;
+    if h <= 0 || w <= 0 {
+        return;
+    }
+    const STEPS: i32 = 8;
+    BACK.with_borrow(|b| {
+        let Some(b) = b else { return };
+        for i in 0..STEPS {
+            let y0 = r.top + i * h / STEPS;
+            let y1 = r.top + (i + 1) * h / STEPS;
+            let sh = y1 - y0;
+            if sh <= 0 { continue; }
+            let alpha = (((i + 1) as f32 / STEPS as f32).powf(1.4) * 255.0).round().min(255.0) as u8;
+            let f = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: 0 };
+            unsafe { GdiAlphaBlend(mem, r.left, y0, w, sh, b.dc, r.left, y0, w, sh, f) };
         }
     });
 }

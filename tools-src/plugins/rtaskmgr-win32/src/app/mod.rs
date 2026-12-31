@@ -83,6 +83,7 @@ pub enum Hit {
     HBar,
     PerfItem(usize),
     Setting(usize),
+    AdminBanner,
 }
 
 #[derive(Clone)]
@@ -90,8 +91,12 @@ pub struct Lay {
     pub client: R,
     pub nav: R,
     pub nav_toggle: R,
+    pub nav_extra_top: i32,
     pub nav_items: Vec<R>,
     pub band: R,
+    pub startup_banner: R,
+    pub startup_btn: R,
+    pub history_note: R,
     pub title: R,
     pub search: R,
     pub search_cue: &'static str,

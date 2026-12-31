@@ -20,8 +20,6 @@ pub(super) const WM_SNAP: u32 = 0x8000 + 5; // WM_APP + 5: a new `Snap` is in `N
 const TOP: i32 = HEAD + 20;
 const GAP: i32 = 14;
 const PAD: i32 = 16;
-/// The tiles of the last card: the pages they open.
-const TILES: [usize; 4] = [SECURITY_PAGE, APPS_PAGE, MENU_PAGE, SHORTCUTS_PAGE];
 
 /// A clickable thing of the overview.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -43,14 +41,15 @@ pub(super) enum Part {
     Bt,
     Update,
     Check,
-    Tile(usize),
+    OpenSecurity,
     DismissNew,
     NewItem(usize),
 }
 
 fn geometry(cw: i32, dpi: i32) -> Layout {
     let (l, r) = col(cw, dpi);
-    layout((r - l) * 96 / dpi.max(1), DISP.with_borrow(|d| d.segs.len()), bright::level().is_some(), whats_new::active_count())
+    let sec_warn = SNAP.with_borrow(|s| s.secure == Some(false));
+    layout((r - l) * 96 / dpi.max(1), DISP.with_borrow(|d| d.segs.len()), bright::level().is_some(), whats_new::active_count(), sec_warn)
 }
 
 /// A layout rectangle on screen (device px).
@@ -104,7 +103,7 @@ pub(super) unsafe fn press(hwnd: HWND, i: usize, part: Part, r: RECT, x: i32) {
             Part::Bt => goto(hwnd, BT_PAGE),
             Part::Update => goto(hwnd, WU_PAGE),
             Part::Check => run_cmd(hwnd, "", Cmd::Check),
-            Part::Tile(k) => goto(hwnd, TILES[k]),
+            Part::OpenSecurity => goto(hwnd, SECURITY_PAGE),
             Part::DismissNew => {
                 whats_new::dismiss();
                 APP.with_borrow_mut(|a| (a.hover, a.keyed) = (None, None));

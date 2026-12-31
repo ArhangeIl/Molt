@@ -42,6 +42,9 @@ impl App {
             Page::Performance => lay.perf_items.iter().position(|r| r.contains(x, y)).map_or(Hit::None, Hit::PerfItem),
             Page::Settings => lay.form_rows.iter().position(|c| c.hit(x, y)).map_or(Hit::None, Hit::Setting),
             _ if ui.has_table() => {
+                if ui.page == Page::Startup && lay.startup_btn.w() > 0 && lay.startup_btn.contains(x, y) {
+                    return Hit::AdminBanner;
+                }
                 if lay.header.contains(x, y) {
                     let cols = columns(ui.page);
                     // сначала границы колонок: попасть в них должно быть проще, чем в заголовок (сортировку)
@@ -94,13 +97,16 @@ impl App {
         let text = row.cells.get(c).filter(|t| !t.is_empty())?;
         let need = unsafe {
             let dc = GetDC(hwnd);
-            let g = G { dc, seen: std::ptr::null_mut(), s: self.scale, th: ui.th, gdiplus: &self.gdiplus, fonts: &self.fonts.borrow() };
+            let g = G { hwnd: 0, dc, seen: std::ptr::null_mut(), s: self.scale, th: ui.th, gdiplus: &self.gdiplus, fonts: &self.fonts.borrow() };
             let left = if c == 0 { name_x(&g, ui.page, row) } else { g.px(8.0) };
             let w = left + g.text_w(text, Font::Compact) + g.px(8.0);
             ReleaseDC(hwnd, dc);
             w
         };
-        (need > lay.col_w[p]).then(|| tip_text(text))
+        if need > lay.col_w[p] {
+            return Some(tip_text(text));
+        }
+        (ui.page == Page::Startup && c == 0 && !row.tip.is_empty()).then(|| row.tip.clone())
     }
 
     // ================= события мыши/клавиатуры =================

@@ -98,7 +98,15 @@ pub(crate) unsafe fn goto(hwnd: HWND, i: usize) {
             }
         });
         if bt::picker_open() { bt::fold(); }
-        fill(i);
+        // Dynamic pages are immediately rebuilt by `refresh_page`; avoid building them twice synchronously.
+        let is_dynamic = matches!(
+            i,
+            0 | 1 | 2 | NET_PAGE | BT_PAGE | APPS_PAGE | WU_PAGE | DEFAULT_APPS_PAGE
+                | TOPBAR_PAGE | MENU_PAGE | SECURITY_PAGE | SHORTCUTS_PAGE | WINRUST_UPDATE_PAGE
+        );
+        if !is_dynamic {
+            fill(i);
+        }
         // Reads below can pump messages: the first paint of the page must already know that it is new.
         fx::FX.with_borrow_mut(|f| f.enter());
         match i {

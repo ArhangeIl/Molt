@@ -119,11 +119,6 @@ pub(crate) fn pages() -> Vec<Page> {
 pub(crate) fn pages_for(build: impl Fn(usize) -> bool) -> Vec<Page> {
     let rows = |i: usize, read: &dyn Fn() -> Vec<Row>| if build(i) { read() } else { vec![] };
     let reg = |n| sys::string(HKEY_LOCAL_MACHINE, NT, n).unwrap_or_default();
-    let build: u32 = reg("CurrentBuild").parse().unwrap_or(0);
-    let mut mem: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    mem.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
-    let ram = if unsafe { GlobalMemoryStatusEx(&mut mem) } != 0 { gb(mem.ullTotalPhys) } else { "?".into() };
-    let cpu = cpu_text(&cpu_name(), cpu_cores(), logical_processors());
     let head = |s: &str| Row::Header(s.into());
     vec![
         Page { title: tr!("rust_settings.display_3").into(), rows: rows(0, &display_rows) },
@@ -163,17 +158,22 @@ pub(crate) fn pages_for(build: impl Fn(usize) -> bool) -> Vec<Page> {
         Page {
             title: tr!("rust_settings.about").into(),
             rows: rows(ABOUT_PAGE, &|| {
+                let build_num: u32 = reg("CurrentBuild").parse().unwrap_or(0);
+                let mut mem: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+                mem.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+                let ram = if unsafe { GlobalMemoryStatusEx(&mut mem) } != 0 { gb(mem.ullTotalPhys) } else { "?".into() };
+                let cpu = cpu_text(&cpu_name(), cpu_cores(), logical_processors());
                 let mut rows = vec![
                     head(tr!("rust_settings.device")),
                     Row::Info(tr!("rust_settings.computer_name").into(), std::env::var("COMPUTERNAME").unwrap_or_default()),
-                    Row::Info(tr!("rust_settings.processor").into(), cpu.clone()),
-                    Row::Info(tr!("rust_settings.memory").into(), ram.clone()),
+                    Row::Info(tr!("rust_settings.processor").into(), cpu),
+                    Row::Info(tr!("rust_settings.memory").into(), ram),
                 ];
                 rows.extend(about_storage_rows());
                 rows.extend([
                     head("Windows"),
                 ]);
-                rows.extend(windows_rows(os_name(&reg("ProductName"), build), reg("DisplayVersion"), reg("CurrentBuild")));
+                rows.extend(windows_rows(os_name(&reg("ProductName"), build_num), reg("DisplayVersion"), reg("CurrentBuild")));
                 rows.extend([
                     head("Molt"),
                     Row::Info(tr!("rust_settings.version_2").into(), winrust_version()),

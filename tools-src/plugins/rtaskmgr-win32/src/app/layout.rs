@@ -26,12 +26,19 @@ impl App {
         let px = |v: f64| (v * s).round() as i32;
         let nav_w = px(if ui.nav_open { NAV_W_OPEN } else { NAV_W });
         let nav = R::new(0, 0, nav_w, h);
-        use tok::{space, nav};
+        use tok::space;
         let dp = |v| g.dp(v);
         let nav_toggle = frame::toggle(g.dpi());
+        // Compact header gap matching Settings, with a dedicated "Advanced" section for secondary tools.
+        let nav_top = 48;
+        let item_h = 29;
+        let item_step = 31;
+        let extra_gap = 22;
+        let nav_extra_top = dp(nav_top + NAV_EXTRA_START as i32 * item_step + 4);
         let nav_items = (0..NAV.len()).map(|i| {
-            let y = nav::TOP + i as i32 * nav::ITEM_STEP;
-            R::new(dp(space::CONTROL), dp(y), nav_w - dp(space::CONTROL), dp(y + nav::ITEM_H))
+            let y = nav_top + i as i32 * item_step + if i >= NAV_EXTRA_START { extra_gap } else { 0 };
+            let top = dp(y);
+            R::new(dp(space::CONTROL), top, nav_w - dp(space::CONTROL), top + dp(item_h))
         }).collect();
         let band = R::new(nav_w + DIVIDER_PX, 0, w, px(BAND_H));
         let body = R::new(band.l, band.b, w, h);
@@ -77,8 +84,12 @@ impl App {
             client: R::new(0, 0, w, h),
             nav,
             nav_toggle,
+            nav_extra_top,
             nav_items,
             band,
+            startup_banner: R::new(0, 0, 0, 0),
+            startup_btn: R::new(0, 0, 0, 0),
+            history_note: R::new(0, 0, 0, 0),
             title,
             search,
             search_cue,
@@ -108,10 +119,20 @@ impl App {
         };
         if ui.has_table() {
             let cols = columns(ui.page);
+            let mut table_top = body.t;
+            if ui.page == Page::Startup && !d.is_admin && body.h() > dp(120) {
+                let bh = dp(40);
+                let pad_x = dp(space::PAGE);
+                let bar = R::new(body.l + pad_x, table_top + dp(8), body.r - pad_x, table_top + dp(8) + bh);
+                let btn_w = dp(176).min(bar.w() / 3).max(dp(110));
+                lay.startup_banner = bar;
+                lay.startup_btn = R::new(bar.r - btn_w - dp(8), bar.t + dp(6), bar.r - dp(8), bar.b - dp(6));
+                table_top = bar.b + dp(4);
+            }
             let hh = dp(if ui.page == Page::Processes { tok::ROW_H + space::TIGHT } else { tok::PICK_ROW });
-            lay.header = R::new(body.l, body.t, body.r, body.t + hh);
-            lay.rows_area = R::new(body.l, body.t + hh, body.r, body.b);
-            lay.cols = order::shown(&order::whole(d.cfg.cols.get(&(ui.page as usize)), cols.len()));
+            lay.header = R::new(body.l, table_top, body.r, table_top + hh);
+            lay.rows_area = R::new(body.l, table_top + hh, body.r, body.b);
+            lay.cols = order::shown(&order::whole_for(ui.page as usize, d.cfg.cols.get(&(ui.page as usize)), cols.len()));
             // Keep the scrollbar strip out of the last cell and the last row.
             // Resolve both directions together, since one bar can require the other.
             let strip = dp(tok::scrollbar::HIT_WIDTH);
@@ -130,6 +151,12 @@ impl App {
             lay.header.r = right;
             lay.rows_area.r = right;
             lay.content_h = height as f64;
+            if ui.page == Page::History && !ui.rows.is_empty() && ui.rows.len() <= 2 && ui.search.is_empty() {
+                let ny = lay.rows_area.t + ui.rows.len() as i32 * px(ROW_H) + dp(12);
+                if ny + dp(24) <= lay.rows_area.b {
+                    lay.history_note = R::new(lay.rows_area.l + dp(space::PAGE), ny, right - dp(space::PAGE), ny + dp(24));
+                }
+            }
         }
         match ui.page {
             Page::Performance => {
@@ -211,7 +238,7 @@ impl App {
                 let mem = winapi::um::wingdi::CreateCompatibleDC(hdc);
                 let bmp = winapi::um::wingdi::CreateCompatibleBitmap(hdc, w, h);
                 let old = winapi::um::wingdi::SelectObject(mem, bmp as *mut _);
-                let g = G { dc: mem, seen: hdc, s: self.scale, th: ui.th, gdiplus: &self.gdiplus, fonts: &self.fonts.borrow() };
+                let g = G { hwnd: hwnd as isize, dc: mem, seen: hdc, s: self.scale, th: ui.th, gdiplus: &self.gdiplus, fonts: &self.fonts.borrow() };
                 let mut lay = self.compute_layout(&g, &ui, &d, w, h);
                 // прокрутка не должна выходить за содержимое
                 let area_h = lay.vbar.h() as f64;

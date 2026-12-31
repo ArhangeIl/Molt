@@ -58,6 +58,7 @@ pub fn read(letter: char) -> Option<String> {
 /// The disks already read, by letter and size (a different disk under the same letter has another size, so it is read
 /// again): the page is rebuilt every few seconds on the window's thread.
 static SEEN: Mutex<Vec<(char, u64, Option<String>)>> = Mutex::new(Vec::new());
+static IN_FLIGHT: Mutex<Vec<(char, u64)>> = Mutex::new(Vec::new());
 
 /// `read`, once per drive letter and size for the life of the process.
 pub fn text(letter: char, total: u64) -> Option<String> {
@@ -69,6 +70,36 @@ pub fn text(letter: char, total: u64) -> Option<String> {
     seen.retain(|(l, _, _)| *l != letter);
     seen.push((letter, total, s.clone()));
     s
+}
+
+/// Non-blocking cached disk descriptor: returns immediately if cached, otherwise probes in a worker
+/// thread and invokes `on_ready` when done so switching to Power & Storage never stalls the UI thread.
+pub fn text_cached(letter: char, total: u64, on_ready: fn()) -> Option<String> {
+    {
+        let seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, _, s)) = seen.iter().find(|(l, t, _)| *l == letter && *t == total) {
+            return s.clone();
+        }
+    }
+    let key = (letter, total);
+    {
+        let mut busy = IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner());
+        if busy.contains(&key) {
+            return None;
+        }
+        busy.push(key);
+    }
+    std::thread::spawn(move || {
+        let s = read(letter);
+        {
+            let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+            seen.retain(|(l, _, _)| *l != letter);
+            seen.push((letter, total, s));
+        }
+        IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()).retain(|&k| k != key);
+        on_ready();
+    });
+    None
 }
 
 #[cfg(test)]

@@ -35,8 +35,9 @@ pub fn perf_items(d: &Data) -> Vec<PerfItem<'_>> {
 }
 
 pub fn series_color(i: usize, dark: bool) -> Rgb {
-    let c = [Rgb(10, 132, 255), Rgb(94, 92, 230), Rgb(48, 209, 88), Rgb(255, 159, 10), Rgb(191, 90, 242)][i.min(4)]; // Apple system blue, indigo, green, orange, purple
-    if dark { c } else { c.lerp(Rgb(0, 0, 0), 0.18) }
+    // Muted Molt palette matching Explorer/Settings blue accent instead of bright multi-hue rainbow
+    let c = [Rgb(59, 130, 246), Rgb(99, 102, 241), Rgb(56, 189, 248), Rgb(148, 163, 184), Rgb(167, 139, 250)][i.min(4)];
+    if dark { c } else { c.lerp(Rgb(0, 0, 0), 0.20) }
 }
 
 /// Ширина правой подписи в шапке «Производительности»: имя устройства берёт столько, сколько просит, но не отнимает у

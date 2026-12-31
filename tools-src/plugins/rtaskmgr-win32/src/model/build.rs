@@ -125,8 +125,7 @@ pub fn build_rows(d: &Data, c: &BuildCtx) -> Vec<Row> {
                 let impact = if d.is_admin { crate::startup::boot_impact(s, crate::startup::boot_log()) } else { None };
                 let impact_txt = match impact {
                     Some(ms) => tf!("+{} с", "+{} s", ar: "+{} ث", ja: "+{} 秒", pt: "+{} s", zh: "+{} 秒", es: "+{} s", tr: "+{} sn", tw: "+{} 秒", uk: "+{} с", de: "+{} s", pl: "+{} s", dec(ms as f64 / 1000.0, 1)),
-                    None if d.is_admin => "—".into(),
-                    None => t!("нужен администратор", "administrator needed", ar: "يلزم المسؤول", ja: "管理者権限が必要です", pt: "requer administrador", zh: "需要管理员权限", es: "se necesita administrador", de: "Administrator erforderlich", fr: "droits d’administrateur requis", tr: "yönetici izni gerekiyor", tw: "需要系統管理員權限", uk: "потрібен адміністратор", pl: "wymagany administrator").into(),
+                    None => "—".into(),
                 };
                 Row {
                     key: s.key(),
@@ -134,7 +133,14 @@ pub fn build_rows(d: &Data, c: &BuildCtx) -> Vec<Row> {
                     cells: vec![s.name.clone(), company, (if s.enabled { t!("Включено", "Enabled", ar: "مفعّل", ja: "有効", pt: "Ativada", zh: "已启用", es: "Habilitada", de: "Aktiviert", fr: "Activé", tr: "Etkin", tw: "已啟用", uk: "Увімкнено", pl: "Włączone") } else { t!("Отключено", "Disabled", ar: "معطّل", ja: "無効", pt: "Desativada", zh: "已禁用", es: "Deshabilitada", de: "Deaktiviert", fr: "Désactivé", tr: "Devre dışı", tw: "已停用", uk: "Вимкнено", pl: "Wyłączone") }).into(), impact_txt, s.command.clone()],
                     sortv: vec![f64::NAN, f64::NAN, f64::NAN, impact.map_or(f64::NAN, |ms| ms as f64), f64::NAN],
                     heat: vec![None; 5],
-                    tip: tf!("Источник: {}.{}", "Source: {}.{}", ar: "المصدر: {}.{}", ja: "ソース: {}.{}", pt: "Fonte: {}.{}", zh: "来源：{}.{}", es: "Origen: {}.{}", de: "Quelle: {}.{}", fr: "Source : {}.{}", tr: "Kaynak: {}.{}", tw: "來源：{}.{}", uk: "Джерело: {}.{}", pl: "Źródło: {}.{}", s.source_label(), if s.needs_admin() && !d.is_admin { t!(" Для изменения нужны права администратора.", " Administrator rights are needed to change it.", ar: " يلزم حقوق المسؤول لتغييره.", ja: " 変更するには管理者権限が必要です。", pt: " São necessários direitos de administrador para alterar isso.", zh: " 更改此项需要管理员权限。", es: " Se necesitan permisos de administrador para cambiarlo.", de: " Zum Ändern sind Administratorrechte erforderlich.", fr: " Les droits d’administrateur sont requis pour le modifier.", tr: " Değiştirmek için yönetici izni gerekiyor.", tw: " 變更此項目需要系統管理員權限。", uk: " Для зміни потрібні права адміністратора.", pl: " Do zmiany potrzebne są uprawnienia administratora.") } else { "" }),
+                    sev: u8::from(!s.enabled),
+                    tip: format!(
+                        "{}: {}.\n{}: {}",
+                        t!("Источник", "Source", uk: "Джерело"),
+                        s.source_label(),
+                        t!("Команда", "Command", uk: "Команда"),
+                        s.command
+                    ),
                     ..Default::default()
                 }
             })
@@ -190,6 +196,7 @@ pub fn build_rows(d: &Data, c: &BuildCtx) -> Vec<Row> {
                 ],
                 sortv: vec![f64::NAN, f64::NAN, f64::NAN, r.hits as f64],
                 heat: vec![None; 4],
+                sev: u8::from(!r.enabled),
                 ..Default::default()
             })
             .filter(|r| q.is_empty() || r.cells.iter().any(|c| c.to_lowercase().contains(&q)))

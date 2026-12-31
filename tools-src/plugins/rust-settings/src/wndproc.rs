@@ -41,10 +41,12 @@ pub(crate) unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: 
     }
 }
 
-// A read-only probe between the wheel and WM_PAINT must not evict the rows or the retained frame.
+// A read-only or drag-move probe must not evict the cached row values or retained frame.
 fn quiet(msg: u32, wp: WPARAM) -> bool {
     matches!(msg, WM_NULL | WM_GETTEXT | WM_GETTEXTLENGTH | WM_GETICON | WM_PRINT | WM_PRINTCLIENT |
         WM_PAINT | WM_ERASEBKGND | WM_MOUSEMOVE | WM_MOUSELEAVE | WM_MOUSEWHEEL | WM_SETCURSOR |
+        WM_NCHITTEST | WM_NCMOUSEMOVE | WM_NCMOUSELEAVE | WM_MOVING | WM_MOVE |
+        WM_WINDOWPOSCHANGING | WM_WINDOWPOSCHANGED | WM_GETMINMAXINFO | WM_ENTERSIZEMOVE | WM_EXITSIZEMOVE |
         WM_CTLCOLOREDIT | frame::WM_ANIM_TICK) || (msg == WM_TIMER && (wp == 4 || wp == FILL_TIMER))
 }
 
@@ -75,6 +77,15 @@ unsafe fn handle(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
             WM_PAINT => {
                 paint(hwnd);
                 0
+            }
+            WM_ENTERSIZEMOVE => {
+                glass::set_moving(true);
+                DefWindowProcW(hwnd, msg, wp, lp)
+            }
+            WM_EXITSIZEMOVE => {
+                glass::set_moving(false);
+                InvalidateRect(hwnd, null(), 0);
+                DefWindowProcW(hwnd, msg, wp, lp)
             }
             WM_ERASEBKGND => 1,
             winrust_common::fg::WM_FORCE => {

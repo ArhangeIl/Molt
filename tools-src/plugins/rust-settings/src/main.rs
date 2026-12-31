@@ -363,7 +363,7 @@ mod tests {
     fn names_and_pages() {
         assert_eq!(os_name("Windows 10 Pro", 26100), "Windows 11 Pro");
         assert_eq!(os_name("Windows 10 Pro", 19045), "Windows 10 Pro");
-        assert_eq!(gb(16 << 30), "16.0 GB");
+        assert_eq!(gb(16 << 30), "16.0 ГБ");
         assert_eq!((page_for("ms-settings:about"), page_for("more"), page_for("ms-settings:display"), page_for("")), (ABOUT_PAGE, 0, 0, 0));
         assert_eq!(page_for_with("ms-settings:taskbar", true), TOPBAR_PAGE);
         assert_eq!(page_for_with("topbar", true), TOPBAR_PAGE);

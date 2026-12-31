@@ -220,7 +220,7 @@ impl App {
 
     /// The columns of a page as they are on the screen.
     fn shown_cols(&self, page: Page) -> Vec<usize> {
-        order::shown(&order::whole(self.data.borrow().cfg.cols.get(&(page as usize)), columns(page).len()))
+        order::shown(&order::whole_for(page as usize, self.data.borrow().cfg.cols.get(&(page as usize)), columns(page).len()))
     }
 
     /// The selected row as it is on the screen, one tab between two columns.

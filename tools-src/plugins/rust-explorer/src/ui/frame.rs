@@ -13,6 +13,12 @@ pub fn dark_title(h: HWND) {
         set(35, pal().bg as i32); // caption
         set(36, pal().text as i32); // caption text
         set(34, pal().line as i32); // border
+        if !desk() {
+            let ex = GetWindowLongW(h, GWL_EXSTYLE) as u32;
+            if ex & WS_EX_LAYERED != 0 {
+                SetWindowLongW(h, GWL_EXSTYLE, (ex & !WS_EX_LAYERED) as i32);
+            }
+        }
     }
 }
 

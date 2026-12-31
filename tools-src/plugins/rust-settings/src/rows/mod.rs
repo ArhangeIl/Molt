@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn drive_used_reports_the_used_share() {
-        assert_eq!(drive_used(200 << 30, 500 << 30), "300.0 GB из 500.0 GB занято");
-        assert_eq!(drive_used(600 << 30, 500 << 30), "0 KB из 500.0 GB занято");
+        assert_eq!(drive_used(200 << 30, 500 << 30), "300.0 ГБ из 500.0 ГБ занято");
+        assert_eq!(drive_used(600 << 30, 500 << 30), "0 КБ из 500.0 ГБ занято");
     }
 }

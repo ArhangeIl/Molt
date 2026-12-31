@@ -1,6 +1,6 @@
 use crate::{app::*, data::*, ui::*};
 use std::collections::VecDeque;
-use tok::{space, diameter, panel};
+use tok::{space, panel};
 use super::{PerfItem, device_width, graph::GraphBuffers, draw_vbar, graph_span, perf_layout::item_lines, perf_items::for_theme, perf_layout, split_header, tile_cols};
 
 impl App {
@@ -21,12 +21,19 @@ impl App {
                 g.vline(r.l + g.dp(panel::PART_GAP), r.t, r.b, th.border);
             }
             let box_r = R::new(r.l + dx, r.t, r.r, r.b);
-            if sel || hov {
-                g.round(box_r.inset(g.px(2.0)), g.dp(diameter::CONTROL), if sel { th.sel } else { th.hover }, None);
+            let card_r = box_r.inset(g.px(2.5));
+            if sel && th.contrast {
+                g.round(card_r, g.dp(12), th.sel, Some(th.text));
+            } else if sel {
+                g.round_alpha(card_r, g.dp(12), th.accent, 0.14, Some((th.accent, 0.45)));
+            } else if hov {
+                g.round_alpha(card_r, g.dp(12), th.text, 0.07, Some((th.border, 0.90)));
+            } else {
+                g.round_alpha(card_r, g.dp(12), th.panel, 0.85, Some((th.border, 0.75)));
             }
             let ink = if sel && th.contrast { th.on_accent } else { th.text };
             let dim = if sel && th.contrast { th.on_accent } else { th.dim };
-            let pad = g.dp(space::CONTROL).min(r.h() / 7);
+            let pad = g.dp(space::CONTROL).min(r.h() / 6);
             let tw = if it.indent > 0 { g.px(56.0) } else { g.px(72.0) };
             let thumb = R::new(box_r.l + g.dp(space::CONTROL), r.t + pad, box_r.l + g.dp(space::CONTROL) + tw, r.b - pad);
             buffers.draw(g, thumb, it.thumb.as_deref().unwrap_or(&it.graphs[0].series), None, it.graphs[0].ymax, false, None);

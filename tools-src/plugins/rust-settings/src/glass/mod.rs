@@ -6,7 +6,7 @@ use windows_sys::Win32::Graphics::GdiPlus::*;
 use winrust_common::style::{self, Style};
 
 mod back;
-pub(super) use back::{aurora_enabled, backdrop, dib, fade, reload_aurora, set_aurora_enabled, solid_base_color, use_aurora, write_backdrop_pixels};
+pub(super) use back::{aurora_enabled, backdrop, dib, fade, fade_edge, reload_aurora, set_aurora_enabled, set_moving, solid_base_color, use_aurora, write_backdrop_pixels};
 
 const WHITE: u32 = 0xFF_FFFF;
 
@@ -115,7 +115,7 @@ pub(super) unsafe fn outline(g: *mut GpGraphics, r: RECT, color: u32, a: f32, wi
     }
 }
 
-/// A card on the picture. Glass: a white film, denser at the top, with a hairline edge; other styles get their own surface.
+/// A card on the picture. Dark smoked glass matching Explorer's cards; other styles keep their own surface.
 pub(super) unsafe fn card(g: *mut GpGraphics, r: RECT, t: &Theme, d: i32) {
     unsafe {
         if t.themed {
@@ -129,8 +129,10 @@ pub(super) unsafe fn card(g: *mut GpGraphics, r: RECT, t: &Theme, d: i32) {
             gradient(g, r, argb(WHITE, 0.78), argb(WHITE, 0.62), d, false);
             outline(g, r, 0, 0.09, 1.0, d);
         } else {
-            gradient(g, r, argb(WHITE, 0.125), argb(WHITE, 0.07), d, false);
-            outline(g, r, WHITE, 0.17, 1.0, d);
+            let top = mix(t.bg, t.fg, 0.052);
+            let bot = mix(t.bg, t.fg, 0.032);
+            gradient(g, r, argb(top, 0.96), argb(bot, 0.96), d, false);
+            outline(g, r, t.sep, 1.0, 1.0, d);
         }
     }
 }
@@ -143,27 +145,24 @@ pub(super) unsafe fn field(g: *mut GpGraphics, r: RECT, t: &Theme, d: i32, lit: 
             fill_rounded_on(g, r, t.accent, 0.13 * lit, d);
             return outline(g, r, t.fg, 0.14 + 0.13 * lit, 1.0, d);
         }
-        fill_rounded_on(g, r, t.fg, if t.light { 0.045 } else { 0.085 } + 0.06 * lit, d);
-        outline(g, r, t.fg, 0.12 + 0.14 * lit, 1.0, d);
+        let base = if t.light { t.fg } else { mix(t.bg, t.fg, 0.08) };
+        fill_rounded_on(g, r, base, if t.light { 0.045 + 0.06 * lit } else { 0.85 + 0.15 * lit }, d);
+        if lit > 0.01 && !t.light {
+            fill_rounded_on(g, r, t.fg, 0.04 * lit, d);
+        }
+        outline(g, r, if lit > 0.05 { mix(t.sep, t.accent, 0.45 * lit) } else { t.sep }, 0.9, 1.0, d);
     }
 }
 
-/// The chosen thing (a page in the sidebar, a segment, a status that is fine): a tinted film with a glowing edge.
+/// The chosen thing (a page in the sidebar, a segment): clean accent tint with a crisp border.
 pub(super) unsafe fn chosen(g: *mut GpGraphics, r: RECT, t: &Theme, d: i32) {
-    let glow = if t.light { t.accent } else { mix(t.accent, WHITE, 0.35) };
     unsafe {
         if t.themed {
             fill_rounded_on(g, r, t.accent, 0.15, d);
             return outline(g, r, t.accent, 0.55, 1.0, d);
         }
-        if !t.square {
-            // the edge glows outwards
-            for (k, a) in [(3, 0.05), (2, 0.08), (1, 0.12)] {
-                fill_rounded_on(g, RECT { left: r.left - k, top: r.top - k, right: r.right + k, bottom: r.bottom + k }, glow, a, d + 2 * k);
-            }
-        }
-        gradient(g, r, argb(mix(t.accent, WHITE, 0.5), 0.26), argb(t.accent, 0.20), d, false);
-        outline(g, r, glow, 0.85, 1.3, d);
+        fill_rounded_on(g, r, t.accent, if t.light { 0.14 } else { 0.16 }, d);
+        outline(g, r, t.accent, if t.light { 0.45 } else { 0.48 }, 1.0, d);
     }
 }
 
@@ -197,10 +196,10 @@ pub(super) unsafe fn slider(g: *mut GpGraphics, l: i32, r: i32, cy: i32, v: Opti
             disc(p(9), t.card, 1.0);
             return disc(p(7), t.fg, 1.0);
         }
-        gradient(g, RECT { right: x, ..bar }, argb(colors.0, 1.0), argb(colors.1, 1.0), rd(h), true);
-        disc(p(13), colors.1, 0.22);
-        disc(p(10), WHITE, 0.92);
-        disc(p(9), colors.1, 1.0);
+        fill_rounded_on(g, RECT { right: x, ..bar }, colors.0, 1.0, rd(h));
+        disc(p(9), t.card, 0.9);
+        disc(p(7), WHITE, 0.95);
+        disc(p(5), colors.0, 1.0);
     }
 }
 
@@ -231,14 +230,14 @@ pub(super) unsafe fn switch(g: *mut GpGraphics, right: i32, cy: i32, at: Option<
     }
 }
 
-/// The colours of the sound's sliders: indigo to lilac, the style's own accent on the square ones.
+/// Sound and brightness sliders share the single blue accent.
 pub(super) fn sound(t: &Theme) -> (u32, u32) {
-    if t.square { blue(t) } else { (rgb(112, 112, 242), rgb(196, 170, 255)) }
+    blue(t)
 }
 
-/// The colours of the screen's slider and of a switch that is on.
+/// The colours of sliders and active switches.
 pub(super) fn blue(t: &Theme) -> (u32, u32) {
-    (t.accent, mix(t.accent, if t.glass { rgb(200, 245, 255) } else { WHITE }, 0.65))
+    (t.accent, t.accent)
 }
 
 #[cfg(test)]

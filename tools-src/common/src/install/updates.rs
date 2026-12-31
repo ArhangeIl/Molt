@@ -249,17 +249,17 @@ pub fn check_latest_unelevated(installed_ver: &str) -> Result<Option<String>, St
     let latest = latest_stable_version()?;
     if parse_ver(installed_ver.trim()).is_none() {
         return Err(t!(
-            "Версия установленного WinRust не найдена.",
-            "Installed WinRust version not found.", ar: "لم يتم العثور على إصدار WinRust المثبت.",
-            ja: "インストール済み WinRust のバージョンが見つかりません。",
-            pt: "Versão instalada do WinRust não encontrada.",
-            zh: "未找到已安装的 WinRust 版本。",
-            es: "No se encontró la versión instalada de WinRust.",
-            de: "Installierte WinRust-Version nicht gefunden.",
-            fr: "Version installée de WinRust introuvable.",
-            tr: "Kurulu WinRust sürümü bulunamadı.",
-            tw: "找不到已安裝的 WinRust 版本。",
-            ko: "설치된 WinRust 버전을 찾을 수 없습니다.", uk: "Версію встановленого WinRust не знайдено.", pl: "Nie znaleziono zainstalowanej wersji WinRust."
+            "Версия установленного Molt не найдена.",
+            "Installed Molt version not found.", ar: "لم يتم العثور على إصدار Molt المثبت.",
+            ja: "インストール済み Molt のバージョンが見つかりません。",
+            pt: "Versão instalada do Molt não encontrada.",
+            zh: "未找到已安装的 Molt 版本。",
+            es: "No se encontró la versión instalada de Molt.",
+            de: "Installierte Molt-Version nicht gefunden.",
+            fr: "Version installée de Molt introuvable.",
+            tr: "Kurulu Molt sürümü bulunamadı.",
+            tw: "找不到已安裝的 Molt 版本。",
+            ko: "설치된 Molt 버전을 찾을 수 없습니다.", uk: "Версію встановленого Molt не знайдено.", pl: "Nie znaleziono zainstalowanej wersji Molt."
         ).into());
     }
     let wait = super::dev_wait_baseline();

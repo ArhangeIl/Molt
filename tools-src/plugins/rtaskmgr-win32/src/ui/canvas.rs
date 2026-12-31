@@ -5,6 +5,7 @@ use super::{Font, Fonts, R, Rgb, Theme};
 
 /// Контекст рисования: DC + масштаб + тема + шрифты.
 pub struct G<'a> {
+    pub hwnd: isize,
     pub dc: HDC,
     /// The window itself, as far as it has to be painted.
     pub seen: HDC,
@@ -77,6 +78,34 @@ impl<'a> G<'a> {
         }
         let rc = windows_sys::Win32::Foundation::RECT { left: r.l, top: r.t, right: r.r, bottom: r.b };
         if !self.th.contrast { unsafe { winrust_common::style::finish(self.dc.cast(), rc, color.c(), corner) }; }
+    }
+
+    /// Alpha-blended rounded rectangle (falls back to solid blend when GDI+ smooth canvas is unavailable).
+    pub fn round_alpha(&self, r: R, diameter: i32, color: Rgb, alpha: f32, border: Option<(Rgb, f32)>) {
+        if r.w() <= 0 || r.h() <= 0 { return; }
+        let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let d = if self.th.square { 0 } else { diameter };
+        let ok = self.smooth(|canvas| {
+            let mut good = a == 0 || canvas.rounded_alpha(r, d, color, a);
+            if good && let Some((bc, ba)) = border {
+                let ba_u8 = (ba.clamp(0.0, 1.0) * 255.0).round() as u8;
+                if ba_u8 > 0 {
+                    good = canvas.rounded_stroke_alpha(r, d, bc, ba_u8, 1.0);
+                }
+            }
+            good
+        });
+        if !ok && a > 10 {
+            let mix = self.th.bg.lerp(color, alpha);
+            self.round(r, d, mix, border.map(|(bc, ba)| self.th.bg.lerp(bc, ba)));
+        }
+    }
+
+    /// Frosted desktop wallpaper tint over `r` when a live window handle is attached.
+    pub fn frosted(&self, r: R, strength: f32) {
+        if self.hwnd == 0 { return; }
+        let wr = windows_sys::Win32::Foundation::RECT { left: r.l, top: r.t, right: r.r, bottom: r.b };
+        unsafe { winrust_common::style::frosted(self.dc.cast(), self.hwnd as _, wr, strength) };
     }
 
     /// Текст в прямоугольнике. `flags` — DT_*; по умолчанию слева, по центру по вертикали, с многоточием.

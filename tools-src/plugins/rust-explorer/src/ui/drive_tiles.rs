@@ -245,10 +245,13 @@ unsafe fn draw_drives_grid(dc: HDC, list: HWND, cr: RECT, g: &PcGrid, scroll_y: 
 unsafe fn draw_drive_card(dc: HDC, card: RECT, root: &str, sel: bool, hot: bool, focus: bool) {
     let Some((title, kind, cap)) = drive_info(root) else { return };
     let dkind = DRIVES.with_borrow(|d| d.iter().find(|d| d.root.eq_ignore_ascii_case(root)).map_or(SIID_DRIVEFIXED, |d| d.icon));
-    let bg = if sel || hot { card_bg(sel, hot, focus) } else { mix(listbg(), pal().text, 0.04) };
+    let bg = if sel || hot { card_bg(sel, hot, focus) } else { mix(listbg(), pal().text, 0.045) };
     let border = if sel { pal().accent } else if hot { mix(pal().line, pal().accent, 0.55) } else { pal().line };
     fill(dc, card, border, sc(12));
     fill(dc, rc(card.left + 1, card.top + 1, card.right - 1, card.bottom - 1), bg, sc(11));
+    if !sel {
+        fill(dc, rc(card.left + sc(10), card.top + 1, card.right - sc(10), card.top + 2), mix(bg, pal().text, 0.07), 0);
+    }
 
     let pad = sc(PAD);
     let px = sc(44);
@@ -318,7 +321,7 @@ unsafe fn draw_frequent_folders(dc: HDC, _list: HWND, cr: RECT, g: &PcGrid, driv
         if y < cr.bottom && card.bottom > 0 {
             let is_hot = hot == idx as isize;
             let border = if is_hot { pal().accent } else { pal().line };
-            let fill_c = mix(listbg(), pal().text, if is_hot { 0.095 } else { 0.04 });
+            let fill_c = mix(listbg(), pal().text, if is_hot { 0.095 } else { 0.045 });
             fill(dc, card, border, sc(10));
             fill(dc, rc(card.left + 1, card.top + 1, card.right - 1, card.bottom - 1), fill_c, sc(9));
 

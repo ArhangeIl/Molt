@@ -14,7 +14,7 @@ pub struct HeadDrag {
 impl App {
     /// The page's columns in their order, the hidden ones too.
     fn col_order(&self, page: Page) -> order::Order {
-        order::whole(self.data.borrow().cfg.cols.get(&(page as usize)), columns(page).len())
+        order::whole_for(page as usize, self.data.borrow().cfg.cols.get(&(page as usize)), columns(page).len())
     }
 
     fn set_col_order(&self, page: Page, o: Option<order::Order>) {

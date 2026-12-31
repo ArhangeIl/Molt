@@ -63,13 +63,19 @@ impl FormRow {
             }
         } else {
             let on = setting_on(id, d);
-            let color = if !self.enabled { th.track } else if on { th.accent } else { th.field };
-            g.round(ctl, ctl.h(), color, (!on && self.enabled).then_some(th.track));
-            let inner = ctl.inset(g.dp(control::SWITCH_INSET));
-            let left = if on { inner.r - inner.h() } else { inner.l };
-            let dot = R::new(left, inner.t, left + inner.h(), inner.b);
-            let ink = if !self.enabled { th.panel } else if on { th.on_accent } else { th.dim };
-            g.round(dot, dot.h(), ink, None);
+            if !self.enabled {
+                g.round_alpha(ctl, ctl.h(), th.text, 0.08, None);
+            } else if on {
+                g.round(ctl, ctl.h(), th.accent, None);
+            } else {
+                g.round_alpha(ctl, ctl.h(), th.text, 0.20, None);
+            }
+            let inset = g.dp(2);
+            let knob_d = (ctl.h() - inset * 2).max(8);
+            let left = if on { ctl.r - inset - knob_d } else { ctl.l + inset };
+            let dot = R::new(left, ctl.t + inset, left + knob_d, ctl.t + inset + knob_d);
+            let ink = if !self.enabled { th.dim } else { Rgb(255, 255, 255) };
+            g.round(dot, knob_d, ink, None);
         }
     }
 }

@@ -54,7 +54,9 @@ impl GraphBuffers {
     pub(super) fn draw(&mut self, g: &G, r: R, series: &[(&VecDeque<f32>, Rgb)], shade: Option<(&VecDeque<f32>, Rgb)>, ymax: f32, grid: bool, tag: Option<&str>) {
         if r.w() < 4 || r.h() < 4 || !g.shown(r) { return; }
         let th = g.th;
-        g.fill(r, th.bg);
+        if grid {
+            g.round_alpha(r, g.dp(12), th.panel, if th.contrast { 1.0 } else { 0.72 }, None);
+        }
         if grid {
             let (cols, rows) = (20, 10);
             let gc = th.border.lerp(th.bg, if th.contrast { 0.78 } else { 0.25 });
@@ -113,7 +115,11 @@ impl GraphBuffers {
                 g.text_center(badge, tag, Font::Small, first.readable_on(bg));
             }
         }
-        g.frame(r, th.border);
+        if grid && !tag.is_some() {
+            g.round_alpha(r, g.dp(12), th.panel, 0.0, Some((th.border, 0.85)));
+        } else if grid {
+            g.frame(r, th.border);
+        }
     }
 }
 

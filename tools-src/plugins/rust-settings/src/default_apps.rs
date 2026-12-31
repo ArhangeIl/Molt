@@ -176,7 +176,7 @@ mod tests {
     #[test]
     fn choice_matches_our_progid_applications_or_resolved_exe() {
         assert!(is_ours_resolved("MoltText", "wintools.exe", Some("MoltText"), None));
-        assert!(is_ours_resolved("MoltText", "wintools.exe", Some("winrusttext"), None));
+        assert!(is_ours_resolved("MoltText", "wintools.exe", Some("molttext"), None));
         assert!(is_ours_resolved("MoltPhoto", "photoview.exe", Some(r"Applications\photoview.exe"), None));
         assert!(is_ours_resolved("MoltPhoto", "photoview.exe", Some("AppXOther"), Some(r"C:\Program Files\photoview\photoview.exe")));
         assert!(!is_ours_resolved("MoltText", "wintools.exe", Some("AppX4ztfk9wxr86nxmzzq47px0nh0e58b8fw"), Some(r"C:\Windows\System32\notepad.exe")));

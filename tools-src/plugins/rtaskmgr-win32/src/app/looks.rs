@@ -47,7 +47,10 @@ pub fn looks(ui: &Ui, d: &Data, scale: f64) -> Option<Vec<Look>> {
         }
         let base = (ui.sel.as_deref() == Some(row.key.as_str()), ui.row_focus, matches!(ui.hit, Hit::Row(j) | Hit::Chevron(j) if j == i), row.sev);
         for (n, &c) in lay.cols.iter().enumerate() {
-            let hot = row.heat.get(c).copied().flatten().map(|(v, scale)| (heat(th, v, scale).c(), v < 0.05));
+            let hot = row.heat.get(c).copied().flatten().map(|(v, scale)| {
+                let ratio = (v / scale).clamp(0.0, 1.0);
+                (ratio >= 0.05, ratio >= 0.75, (ratio * 100.0).round() as u32, v < 0.05)
+            });
             // none, not there yet, or this one
             let icon = row.icon_path.as_deref().filter(|_| c == 0).map(|p| d.res.icon(p));
             let look = (base, hot, row.cells.get(c), (row.depth, row.expandable, row.expanded, icon));

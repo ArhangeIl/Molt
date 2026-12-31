@@ -50,11 +50,15 @@ pub(super) fn theme_for(p: &winrust_common::style::Pal, s: winrust_common::style
         let up = |t: f32| mix(bg, base.text, t);
         return Theme { bg, card, sep: custom_at(1).unwrap_or_else(|| up(0.1)), hover: custom_at(2).unwrap_or_else(|| mix(card, base.text, 0.045)), accent: p.accent, fg: p.text, dim: p.dim, off: custom_at(3).unwrap_or_else(|| up(0.2)), square: s.square(), glass, light, themed: false, online: None, good, warn, bad, on_accent: white };
     }
-    // the slate of the glass; the solid colours stand in where nothing shines through
-    let bg = glass::solid_base_color(if light { rgb(220, 228, 242) } else { rgb(34, 40, 58) }, None);
-    let card = mix(bg, white, if light { 0.72 } else { 0.10 });
-    let accent = custom_at(4).unwrap_or_else(|| if light { p.accent } else { mix(p.accent, white, 0.42) });
-    Theme { bg, card, sep: custom_at(1).unwrap_or_else(|| mix(card, base.text, 0.14)), hover: custom_at(2).unwrap_or_else(|| mix(card, base.text, 0.08)), accent, fg: p.text, dim: custom_at(6).unwrap_or_else(|| mix(bg, base.text, 0.66)), off: custom_at(3).unwrap_or_else(|| mix(card, base.text, 0.22)), square: s.square(), glass, light, themed: false, online: None, good, warn, bad, on_accent: white }
+    // Keep Molt's dark palette consistent with Explorer while enabling smoked-glass surfaces.
+    let accent = custom_at(4).unwrap_or(p.accent);
+    let bg = if matches!(s, st::Style::Sakura | st::Style::Lagoon | st::Style::Win7) {
+        glass::solid_base_color(if light { rgb(220, 228, 242) } else { rgb(34, 40, 58) }, None)
+    } else {
+        p.bg
+    };
+    let dim = custom_at(6).unwrap_or(p.dim);
+    Theme { bg, card, sep: custom_at(1).unwrap_or(p.line), hover: custom_at(2).unwrap_or(p.hover), accent, fg: p.text, dim, off: custom_at(3).unwrap_or(p.active), square: s.square(), glass, light, themed: false, online: None, good, warn, bad, on_accent: white }
 }
 
 pub(super) fn theme() -> Theme {
@@ -222,7 +226,7 @@ pub(super) unsafe fn frame(hwnd: HWND) {
     set(DWMWA_BORDER_COLOR,if compact { DWMWA_COLOR_NONE } else { if t.themed { t.sep } else { frame_color(&t) } });
     let corner = if compact || t.square { DWMWCP_DONOTROUND } else { DWMWCP_ROUND };
     set(DWMWA_WINDOW_CORNER_PREFERENCE,corner as u32);
-    // The Settings window starts opaque. Remove layering again when the preset is disabled.
+    // Keep window opaque so underlying text never bleeds through; glass comes from frosted Mica backdrop.
     let alpha = window_alpha(t.themed, winrust_common::style::atmos::config().transparency);
     unsafe {
         let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
@@ -324,11 +328,11 @@ mod tests {
 
         let aurora = theme_for(norm, Style::Normal, None, true, card_dark);
         assert!(aurora.glass);
-        assert_eq!(aurora.bg, rgb(34, 40, 58));
+        assert_eq!(aurora.bg, norm.bg);
 
         let solid = theme_for(norm, Style::Normal, None, false, card_dark);
         assert!(!solid.glass);
-        assert_eq!(solid.bg, rgb(22, 22, 24));
+        assert_eq!(solid.bg, norm.bg);
         assert_eq!(solid.card, card_dark);
 
         let mut custom = [u32::MAX; 8];
@@ -377,12 +381,10 @@ mod tests {
         assert_eq!(default_solid.hover, mix(mix(norm.bg, norm.text, 0.06), norm.text, 0.045));
 
         let default_aurora = theme_for(norm, Style::Normal, None, true, mix(norm.bg, norm.text, 0.06));
-        let aurora_bg = rgb(34, 40, 58);
-        let aurora_card = mix(aurora_bg, rgb(255, 255, 255), 0.10);
-        assert_eq!(default_aurora.accent, mix(norm.accent, rgb(255, 255, 255), 0.42));
-        assert_eq!(default_aurora.sep, mix(aurora_card, norm.text, 0.14));
-        assert_eq!(default_aurora.hover, mix(aurora_card, norm.text, 0.08));
-        assert_eq!(default_aurora.dim, mix(aurora_bg, norm.text, 0.66));
+        assert_eq!(default_aurora.accent, norm.accent);
+        assert_eq!(default_aurora.sep, norm.line);
+        assert_eq!(default_aurora.hover, norm.hover);
+        assert_eq!(default_aurora.dim, norm.dim);
     }
 
     #[test]

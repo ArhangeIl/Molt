@@ -35,6 +35,7 @@ pub(super) struct Snap {
     pub(super) volume: Option<f32>,
     pub(super) out: String,
     pub(super) secure: Option<bool>,
+    pub(super) security_issue: Option<String>,
     pub(super) shortcuts: usize,
     pub(super) checked: Option<String>, // the day Windows last looked for updates
 }
@@ -64,13 +65,15 @@ impl Snap {
         let sys = std::env::var("SystemDrive").ok().and_then(|s| s.chars().next()).filter(char::is_ascii_alphabetic).map(|c| c.to_ascii_uppercase()).unwrap_or('C');
         let drives = power::drives();
         let disk = drives.iter().find(|d| d.0 == sys).or(drives.first()).map(|&(letter, free, total)| (letter, shown_free(free, total), total));
+        let sec = security::active_issue();
         Snap {
             net,
             disk,
             power: [power::percent().map(|p| format!("{p}%")), Some(power::plan_text())].into_iter().flatten().collect::<Vec<_>>().join(" • "),
             volume: audio::volume(audio::Src::Out),
             out: audio::default_name(false),
-            secure: security::all_good(),
+            secure: sec.as_ref().map(|i| i.is_none()),
+            security_issue: sec.flatten(),
             shortcuts: {
                 use winrust_common::shortcuts as sc;
                 let tools: Vec<_> = sc::TOOLS.into_iter().filter(|t| t.is_installed()).collect();

@@ -188,8 +188,8 @@ pub(crate) unsafe fn paint_home(mem: HDC, a: &App, t: &Theme, cw: i32, ch: i32, 
         });
         unsafe {
             glass::with_canvas(mem, |g| {
-                glass::card(g, r, t, rd(28));
-                if hot { glass::chosen(g, r, t, rd(28)); }
+                glass::card(g, r, t, rd(24));
+                if hot { glass::chosen(g, r, t, rd(24)); }
                 glass::fill_rounded_on(g, badge, tint, if t.square { 1.0 } else { 0.85 }, rd(18));
                 if v == TopbarView::Island {
                     let (cx, cy) = ((badge.left + badge.right) / 2, (badge.top + badge.bottom) / 2);

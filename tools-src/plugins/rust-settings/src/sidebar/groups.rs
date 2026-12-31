@@ -2,8 +2,8 @@
 
 use super::*;
 
-const GROUP_H: i32 = 22;
-pub(super) const GROUP_GAP: i32 = 6;
+const GROUP_H: i32 = 19;
+pub(super) const GROUP_GAP: i32 = 4;
 
 /// Non-clickable section captions grouping the sidebar pages when search is empty.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

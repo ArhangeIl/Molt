@@ -103,7 +103,8 @@ mod tests {
         let z = R::new(0, 0, 0, 0);
         let (col_x, hmax) = borders(left, right, widths, scroll);
         Lay {
-            client: z, nav: z, nav_toggle: z, nav_items: vec![], band: z, title: z, search: z, search_cue: "", buttons: vec![], body: z,
+            client: z, nav: z, nav_toggle: z, nav_extra_top: 0, nav_items: vec![], band: z,
+            startup_banner: z, startup_btn: z, history_note: z, title: z, search: z, search_cue: "", buttons: vec![], body: z,
             header: R::new(left, 0, right, 30), rows_area: R::new(left, 30, right, 300), cols: (0..widths.len()).collect(), col_x,
             col_w: widths.to_vec(), hmax, pin: left + widths.first().copied().unwrap_or(0), vbar: z, perf_list: z, perf_items: vec![],
             perf_main: z, content_h: 0.0, perf_last_bottom: 0, form_rows: vec![], speed: vec![], run_panel: z, run_label: z, run_input: z,

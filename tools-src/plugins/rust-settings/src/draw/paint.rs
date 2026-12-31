@@ -67,12 +67,13 @@ unsafe fn paint_sidebar(hwnd: HWND, dc: HDC, rc: RECT, update: RECT) -> bool {
         let clipped = IntersectClipRect(mem, 0, 0, update.right, update.bottom) > 1;
         if clipped {
             let t = theme();
-            glass::backdrop(mem, rc.right, rc.bottom, &t, dpi);
+            glass::backdrop(mem, hwnd, rc.right, rc.bottom, &t, dpi);
             let searching = !GetDlgItem(hwnd, sidebar::NAV_SEARCH).is_null();
             APP.with_borrow(|a| {
                 let mut ink = Ink::new(update, 1.0);
                 sidebar::paint(mem, a, &t, rc.bottom, searching, &mut ink);
                 ink.flush(mem, update, a);
+                sidebar::paint_fade(mem, a, rc.bottom);
             });
         }
         let copied = clipped && BitBlt(dc, 0, 0, update.right, update.bottom, mem, 0, 0, SRCCOPY) != 0;
@@ -187,7 +188,7 @@ unsafe fn render(hwnd: HWND, dc: HDC, rc: RECT, zoomed: bool, present: bool, ban
         APP.with_borrow(|a| {
             let p = |v: i32| v * a.dpi / 96;
             let band = band.filter(|b| b.clip(mem));
-            glass::backdrop(mem, cw, ch, &t, a.dpi);
+            glass::backdrop(mem, hwnd, cw, ch, &t, a.dpi);
             let view = RECT { left: p(SIDE) + 1, top: p(HEAD), right: cw, bottom: ch };
             let target = a.scroll.min(view_max(a, cw, ch));
             let (scroll, come) = fx::FX.with_borrow_mut(|f| (f.scroll(p(target)), fx::ease_out(f.appear())));
@@ -222,6 +223,9 @@ unsafe fn render(hwnd: HWND, dc: HDC, rc: RECT, zoomed: bool, present: bool, ban
             if let Some(b) = band { return ink.flush(mem, b.rows, a); }
             chrome::paint_buttons(mem, a, &t, cw, zoomed, &mut ink);
             ink.flush(mem, rc, a);
+            if band.is_none() {
+                sidebar::paint_fade(mem, a, ch);
+            }
             paint_bar(mem, a, &t, cw, ch);
             paint_pick(mem, a, &t, cw, ch);
         });

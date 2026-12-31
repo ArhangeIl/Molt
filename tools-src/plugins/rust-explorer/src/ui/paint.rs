@@ -25,6 +25,51 @@ pub fn gdiplus_start() {
     }
 }
 
+/// Fills `r` (right / bottom exclusive) in `c` with opacity `alpha` (0.0..=1.0), anti-aliased.
+pub(crate) unsafe fn fill_alpha(dc: HDC, r: RECT, c: u32, alpha: f32, rad: i32) {
+    let alpha = alpha.clamp(0.0, 1.0);
+    if alpha <= 0.005 { return; }
+    let rad = if winrust_common::style::style().square() { 0 } else { rad };
+    use windows_sys::Win32::Graphics::GdiPlus::*;
+    let (wd, ht) = ((r.right - r.left) as f32, (r.bottom - r.top) as f32);
+    if wd <= 0.0 || ht <= 0.0 { return; }
+    let mut g: *mut GpGraphics = ptr::null_mut();
+    if GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
+        if alpha > 0.5 { fill_flat(dc, r, c, rad); }
+        return;
+    }
+    GdipSetSmoothingMode(g, SmoothingModeAntiAlias);
+    GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
+    let a = (alpha * 255.0).round() as u32;
+    let argb = (a << 24) | (c & 255) << 16 | (c & 0xFF00) | (c >> 16 & 255);
+    struct AlphaBr(Cell<*mut GpSolidFill>);
+    impl Drop for AlphaBr { fn drop(&mut self) { let p = self.0.get(); if !p.is_null() { unsafe { GdipDeleteBrush(p as *mut GpBrush); } } } }
+    thread_local! { static ALPHA_BR: AlphaBr = const { AlphaBr(Cell::new(ptr::null_mut())) }; }
+    let mut br = ALPHA_BR.with(|b| b.0.get());
+    if br.is_null() {
+        if GdipCreateSolidFill(argb, &mut br) == 0 && !br.is_null() { ALPHA_BR.with(|b| b.0.set(br)); }
+    } else {
+        GdipSetSolidFillColor(br, argb);
+    }
+    if !br.is_null() {
+        if rad <= 0 {
+            GdipFillRectangle(g, br as *mut GpBrush, r.left as f32, r.top as f32, wd, ht);
+        } else {
+            let (x, y, d) = (r.left as f32, r.top as f32, (rad as f32).min(wd).min(ht));
+            let mut path: *mut GpPath = ptr::null_mut();
+            GdipCreatePath(FillModeAlternate, &mut path);
+            GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
+            GdipAddPathArc(path, x + wd - d, y, d, d, 270.0, 90.0);
+            GdipAddPathArc(path, x + wd - d, y + ht - d, d, d, 0.0, 90.0);
+            GdipAddPathArc(path, x, y + ht - d, d, d, 90.0, 90.0);
+            GdipClosePathFigure(path);
+            GdipFillPath(g, br as *mut GpBrush, path);
+            GdipDeletePath(path);
+        }
+    }
+    GdipDeleteGraphics(g);
+}
+
 /// Fills `r` (right / bottom exclusive) in `c`; `rad` > 0 rounds the corners (rad = corner diameter), anti-aliased.
 pub(crate) unsafe fn fill(dc: HDC, r: RECT, c: u32, rad: i32) {
     fill_flat(dc, r, c, rad);
@@ -101,6 +146,13 @@ pub(crate) unsafe fn glow(dc: HDC, key: i32, r: RECT, base: u32, to: u32, rad: i
     if t > 0.01 || p > 0.0 { fill(dc, r, mix(mix(base, to, t), pal().accent, 0.45 * p), rad); }
 }
 
+/// Translucent rounded highlight for controls sitting over frosted glass (never stamps an opaque flat box).
+unsafe fn glow_alpha(dc: HDC, key: i32, r: RECT, to: u32, rad: i32, on: bool) {
+    let (t, p) = (hv(key, on), press_t(key));
+    if t > 0.01 { fill_alpha(dc, r, to, t * 0.90, rad); }
+    if p > 0.01 { fill_alpha(dc, r, pal().accent, p * 0.45, rad); }
+}
+
 /// A folder's colour label, 8 px round.
 pub(crate) unsafe fn spot(dc: HDC, cx: i32, cy: i32, c: u32) {
     fill(dc, rc(cx - sc(4), cy - sc(4), cx + sc(4), cy + sc(4)), c, sc(8));
@@ -119,6 +171,9 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     if dc.is_null() { EndPaint(hwnd, &ps); return; }
     BUSY.set(false);
     fill_rect_solid(dc, &cr, pal().bg);
+    if !winrust_common::style::style().square() && !winrust_common::style::style().light() {
+        winrust_common::style::frosted(dc, hwnd, cr, 0.14);
+    }
     winrust_common::style::backdrop(dc, cr, sc(100) as f32 / 100.0);
     SetBkMode(dc, TRANSPARENT as i32);
     let l = layout(cr.right, labels.len());
@@ -133,10 +188,15 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let on = i == active;
         let (th, ta) = (hv(TAB + i as i32, hot == TAB + i as i32 || hot == CLOSE + i as i32), hv(TAB_ACTIVE + i as i32, on));
         let p = press_t(TAB + i as i32);
-        let base = mix(mix(mix(pal().bg, pal().hover, th), pal().active, ta), pal().accent, 0.35 * p);
         let (picked, pulled) = drag.map_or((false, false), |d| (d.from == i, d.from == i && d.outside && (l.tabs.len() > 1 || !d.target.is_null())));
-        // the dragged tab is dimmed in its old place (or lit while it is being pulled out into a new window)
-        fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, sc(8));
+        if pulled {
+            fill_alpha(dc, *t, pal().accent, 0.45, sc(8));
+        } else {
+            let tab_dim = if picked { 0.45 } else { 1.0 };
+            if ta > 0.01 { fill_alpha(dc, *t, pal().active, ta * 0.94 * tab_dim, sc(8)); }
+            if th > 0.01 && ta < 0.98 { fill_alpha(dc, *t, pal().hover, th * (1.0 - ta) * 0.90 * tab_dim, sc(8)); }
+            if p > 0.01 { fill_alpha(dc, *t, pal().accent, 0.35 * p * tab_dim, sc(8)); }
+        }
         let close = l.close[i];
         let (mut text_r, has_spot) = tab_caption(*t, close, colors[i].is_some());
         nav_icons::draw_tab_icon(dc, hwnd, &tab_dirs[i], *t, close, colors[i], ta, f_small, &mut text_r, has_spot);
@@ -144,7 +204,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         if text_r.right > text_r.left { text(dc, &labels[i], text_r, mix(pal().dim, pal().text, ta.max(th)), DT_LEFT); }
         if l.close[i].right > 0 && (on || th > 0.05) {
             let c = l.close[i];
-            glow(dc, CLOSE + i as i32, c, mix(pal().bg, pal().active, ta), pal().hover, sc(6), hot == CLOSE + i as i32);
+            glow_alpha(dc, CLOSE + i as i32, c, pal().hover, sc(6), hot == CLOSE + i as i32);
             SelectObject(dc, f_small);
             text(dc, "\u{E711}", c, mix(pal().dim, pal().text, if hot == CLOSE + i as i32 { 1.0 } else { 0.4 }), DT_CENTER);
         }
@@ -170,11 +230,11 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     SelectObject(dc, f_small);
     for (k, r, g, enabled) in [(TABS_PREV, l.tabs_prev, "\u{E76B}", l.can_prev()), (TABS_NEXT, l.tabs_next, "\u{E76C}", l.can_next())] {
         if r.right <= r.left { continue; }
-        if enabled { glow(dc, k, r, pal().bg, pal().hover, sc(6), hot == k); }
+        if enabled { glow_alpha(dc, k, r, pal().hover, sc(6), hot == k); }
         text(dc, g, r, if enabled { mix(pal().dim, pal().text, if hot == k { 1.0 } else { 0.4 }) } else { off() }, DT_CENTER);
     }
     if l.plus.right > l.plus.left {
-        glow(dc, PLUS, l.plus, pal().bg, pal().hover, sc(6), hot == PLUS);
+        glow_alpha(dc, PLUS, l.plus, pal().hover, sc(6), hot == PLUS);
         text(dc, "\u{E710}", l.plus, pal().dim, DT_CENTER);
     }
 
@@ -192,11 +252,11 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
             let t = hv(k, is_hot);
             if t > 0.01 || p > 0.0 {
                 let red = winrust_common::style::rgb(196, 43, 28);
-                fill(dc, r, mix(pal().bg, mix(red, 0x00FF_FFFF, 0.15 * p), t.max(p)), 0);
+                fill_alpha(dc, r, mix(red, 0x00FF_FFFF, 0.15 * p), t.max(p), 0);
             }
             text(dc, g, r, mix(pal().dim, 0x00FF_FFFF, t.max(p)), DT_CENTER);
         } else {
-            glow(dc, k, r, pal().bg, pal().hover, sc(4), is_hot);
+            glow_alpha(dc, k, r, pal().hover, sc(4), is_hot);
             text(dc, g, r, if is_hot { pal().text } else { pal().dim }, DT_CENTER);
         }
     }
@@ -205,21 +265,20 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     SelectObject(dc, f_glyph);
     for (k, r, g, enabled) in [(BACK, l.back, "\u{E72B}", can_back), (FWD, l.fwd, "\u{E72A}", can_fwd), (UP, l.up, "\u{E74A}", true), (RELOAD, l.reload, "\u{E72C}", true), (SEARCH, l.search, "\u{E721}", true), (VIEW, l.view, if thumbs { "\u{E80A}" } else { "\u{E8FD}" }, true), (MORE, l.more, "\u{E712}", true)] {
         if r.right <= r.left { continue; }
-        if enabled { glow(dc, k, r, pal().bg, pal().hover, sc(8), hot == k); }
+        if enabled { glow_alpha(dc, k, r, pal().hover, sc(8), hot == k); }
         text(dc, g, r, if enabled { pal().text } else { off() }, DT_CENTER);
     }
     // the details pane toggle: lit while the pane is shown
     if l.side.right > l.side.left {
         let side_on = crate::details::enabled();
-        let side_base = if side_on { mix(pal().bg, pal().accent, 0.16) } else { pal().bg };
-        if side_on { fill(dc, l.side, side_base, sc(8)); }
-        glow(dc, SIDE, l.side, side_base, pal().hover, sc(8), hot == SIDE);
+        if side_on { fill_alpha(dc, l.side, pal().accent, 0.18, sc(8)); }
+        glow_alpha(dc, SIDE, l.side, pal().hover, sc(8), hot == SIDE);
         text(dc, "\u{E946}", l.side, if side_on { pal().accent } else { pal().text }, DT_CENTER);
     }
 
     // New button with its drop-down chevron
     if l.new.right > l.new.left {
-        glow(dc, NEW, l.new, pal().bg, pal().hover, sc(8), hot == NEW);
+        glow_alpha(dc, NEW, l.new, pal().hover, sc(8), hot == NEW);
         SelectObject(dc, f_glyph);
         text(dc, "\u{E710}", rc(l.new.left + sc(10), l.new.top, l.new.left + sc(26), l.new.bottom), pal().text, DT_CENTER);
         if l.new.right - l.new.left > sc(36) {
@@ -232,7 +291,7 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     }
 
     for (i, r) in l.cmds.iter().enumerate() {
-        glow(dc, CMD + i as i32, *r, pal().bg, pal().hover, sc(8), hot == CMD + i as i32);
+        glow_alpha(dc, CMD + i as i32, *r, pal().hover, sc(8), hot == CMD + i as i32);
         text(dc, CMD_GLYPHS[i], *r, pal().text, DT_CENTER);
     }
 

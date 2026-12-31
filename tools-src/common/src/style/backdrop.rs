@@ -169,6 +169,238 @@ pub unsafe fn set_blur(hwnd: windows_sys::Win32::Foundation::HWND, on: bool) {
     unsafe { set_accent(hwnd, if on { 3 } else { 0 }, 0, 0) }; // ACCENT_ENABLE_BLURBEHIND (3)
 }
 
+const FROST_W: usize = 96;
+const FROST_H: usize = 54;
+
+struct FrostCache {
+    path: Option<std::path::PathBuf>,
+    stamp: Option<std::time::SystemTime>,
+    checked_ms: u64,
+    epoch: u64,
+    pixels: Option<std::sync::Arc<Vec<u32>>>, // FROST_W * FROST_H RGB pixels (0x00RRGGBB)
+}
+
+fn desktop_wallpaper_source() -> Option<std::path::PathBuf> {
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW};
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let mut kind = 0u32;
+    let mut kind_sz = 4u32;
+    let key = wide(r"Control Panel\Desktop");
+    let solid = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), wide("BackgroundType").as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&raw mut kind).cast(), &mut kind_sz) == 0 && kind == 1
+    };
+    if solid {
+        return None;
+    }
+    let mut buf = vec![0u16; 1024];
+    let mut len = (buf.len() * 2) as u32;
+    if unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), wide("WallPaper").as_ptr(), RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len) } == 0 {
+        buf.truncate((len as usize / 2).saturating_sub(1));
+        let p = std::path::PathBuf::from(String::from_utf16_lossy(&buf).trim());
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let transcoded = std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join(r"Microsoft\Windows\Themes\TranscodedWallpaper"));
+    transcoded.filter(|p| p.is_file())
+}
+
+fn box_blur_rgb(src: &[u32], w: usize, h: usize, radius: usize) -> Vec<u32> {
+    let mut tmp = vec![0u32; w * h];
+    let mut out = vec![0u32; w * h];
+    let r = radius as isize;
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sr, mut sg, mut sb, mut n) = (0u32, 0u32, 0u32, 0u32);
+            for dx in -r..=r {
+                let nx = (x as isize + dx).clamp(0, w as isize - 1) as usize;
+                let px = src[y * w + nx];
+                sr += (px >> 16) & 255;
+                sg += (px >> 8) & 255;
+                sb += px & 255;
+                n += 1;
+            }
+            tmp[y * w + x] = ((sr / n) << 16) | ((sg / n) << 8) | (sb / n);
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let (mut sr, mut sg, mut sb, mut n) = (0u32, 0u32, 0u32, 0u32);
+            for dy in -r..=r {
+                let ny = (y as isize + dy).clamp(0, h as isize - 1) as usize;
+                let px = tmp[ny * w + x];
+                sr += (px >> 16) & 255;
+                sg += (px >> 8) & 255;
+                sb += px & 255;
+                n += 1;
+            }
+            out[y * w + x] = ((sr / n) << 16) | ((sg / n) << 8) | (sb / n);
+        }
+    }
+    out
+}
+
+fn load_frosted_wallpaper(path: &std::path::Path) -> Option<Vec<u32>> {
+    use windows_sys::Win32::Graphics::GdiPlus::*;
+    const PARGB32: i32 = 0x000E_200B;
+    let wide: Vec<u16> = path.as_os_str().to_string_lossy().encode_utf16().chain([0]).collect();
+    let mut img: *mut GpImage = std::ptr::null_mut();
+    if unsafe { GdipLoadImageFromFile(wide.as_ptr(), &mut img) } != 0 || img.is_null() {
+        return None;
+    }
+    let (mut iw, mut ih) = (0u32, 0u32);
+    unsafe {
+        GdipGetImageWidth(img, &mut iw);
+        GdipGetImageHeight(img, &mut ih);
+    }
+    let mut pixels = vec![0u32; FROST_W * FROST_H];
+    let mut small: *mut GpBitmap = std::ptr::null_mut();
+    let mut g: *mut GpGraphics = std::ptr::null_mut();
+    let ok = unsafe {
+        if GdipCreateBitmapFromScan0(FROST_W as i32, FROST_H as i32, (FROST_W * 4) as i32, PARGB32, pixels.as_mut_ptr().cast(), &mut small) == 0 && !small.is_null() {
+            if GdipGetImageGraphicsContext(small as *mut GpImage, &mut g) == 0 && !g.is_null() {
+                GdipSetInterpolationMode(g, InterpolationModeBilinear);
+                GdipDrawImageRectRectI(g, img, 0, 0, FROST_W as i32, FROST_H as i32, 0, 0, iw as i32, ih as i32, UnitPixel, std::ptr::null(), 0, std::ptr::null_mut());
+                GdipDeleteGraphics(g);
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        }
+    };
+    unsafe {
+        if !small.is_null() { GdipDisposeImage(small as *mut GpImage); }
+        GdipDisposeImage(img);
+    }
+    if !ok {
+        return None;
+    }
+    let blurred = box_blur_rgb(&pixels, FROST_W, FROST_H, 5);
+    Some(box_blur_rgb(&blurred, FROST_W, FROST_H, 4))
+}
+
+fn frosted_wallpaper_pixels() -> Option<(u64, std::sync::Arc<Vec<u32>>)> {
+    static CACHE: std::sync::Mutex<Option<FrostCache>> = std::sync::Mutex::new(None);
+    static NEXT_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let now = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount64() };
+    let mut guard = CACHE.lock().ok()?;
+    if let Some(c) = guard.as_ref() && now.saturating_sub(c.checked_ms) < 2000 {
+        return c.pixels.as_ref().map(|px| (c.epoch, std::sync::Arc::clone(px)));
+    }
+    let path = desktop_wallpaper_source();
+    let stamp = path.as_deref().and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+    if let Some(c) = guard.as_mut() && c.path == path && c.stamp == stamp {
+        c.checked_ms = now;
+        return c.pixels.as_ref().map(|px| (c.epoch, std::sync::Arc::clone(px)));
+    }
+    let pixels = path.as_deref().and_then(load_frosted_wallpaper).map(std::sync::Arc::new);
+    let epoch = NEXT_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let out = pixels.as_ref().map(|px| (epoch, std::sync::Arc::clone(px)));
+    *guard = Some(FrostCache { path, stamp, checked_ms: now, epoch, pixels });
+    out
+}
+
+/// Paints a frosted Mica-style desktop wallpaper tint into `r` over `dc`, sampling from the window's screen
+/// coordinates so text and controls stay 100% opaque without underlying windows bleeding sharp text through.
+///
+/// # Safety
+/// `dc` must be a valid device context and `hwnd` a live window (or null).
+pub unsafe fn frosted(dc: windows_sys::Win32::Graphics::Gdi::HDC, hwnd: windows_sys::Win32::Foundation::HWND, r: windows_sys::Win32::Foundation::RECT, strength: f32) {
+    use std::cell::RefCell;
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::{ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+    use windows_sys::Win32::Graphics::GdiPlus::*;
+    const PARGB32: i32 = 0x000E_200B;
+    let (dw, dh) = (r.right - r.left, r.bottom - r.top);
+    if dw <= 0 || dh <= 0 || strength <= 0.001 {
+        return;
+    }
+    let Some((epoch, base_px)) = frosted_wallpaper_pixels() else { return };
+    let mut pt = POINT { x: r.left, y: r.top };
+    let (mx, my, mw, mh) = if !hwnd.is_null() {
+        unsafe { ClientToScreen(hwnd, &mut pt) };
+        let mon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+        let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if !mon.is_null() && unsafe { GetMonitorInfoW(mon, &mut mi) } != 0 {
+            (mi.rcMonitor.left, mi.rcMonitor.top, (mi.rcMonitor.right - mi.rcMonitor.left).max(1), (mi.rcMonitor.bottom - mi.rcMonitor.top).max(1))
+        } else {
+            (0, 0, 1920, 1080)
+        }
+    } else {
+        (0, 0, 1920, 1080)
+    };
+    let u0 = ((pt.x - mx) as f32 / mw as f32).clamp(0.0, 0.98);
+    let v0 = ((pt.y - my) as f32 / mh as f32).clamp(0.0, 0.98);
+    let u1 = ((pt.x + dw - mx) as f32 / mw as f32).clamp(u0 + 0.02, 1.0);
+    let v1 = ((pt.y + dh - my) as f32 / mh as f32).clamp(v0 + 0.02, 1.0);
+    let sx = (u0 * FROST_W as f32).floor() as i32;
+    let sy = (v0 * FROST_H as f32).floor() as i32;
+    let sw = (((u1 - u0) * FROST_W as f32).ceil() as i32).clamp(1, FROST_W as i32 - sx);
+    let sh = (((v1 - v0) * FROST_H as f32).ceil() as i32).clamp(1, FROST_H as i32 - sy);
+
+    let alpha = (strength.clamp(0.0, 1.0) * 255.0).round() as u32;
+    struct TlsFrost {
+        epoch: u64,
+        alpha: u32,
+        buf: Box<[u32; FROST_W * FROST_H]>,
+        bmp: *mut GpBitmap,
+        wrap: *mut GpImageAttributes,
+    }
+    impl Drop for TlsFrost {
+        fn drop(&mut self) {
+            unsafe {
+                if !self.wrap.is_null() { GdipDisposeImageAttributes(self.wrap); }
+                if !self.bmp.is_null() { GdipDisposeImage(self.bmp as *mut GpImage); }
+            }
+        }
+    }
+    thread_local! {
+        static TLS_FROST: RefCell<Vec<TlsFrost>> = const { RefCell::new(Vec::new()) };
+    }
+    TLS_FROST.with_borrow_mut(|slots| unsafe {
+        let mut idx = slots.iter().position(|s| s.alpha == alpha);
+        if idx.is_none() {
+            let buf = vec![0u32; FROST_W * FROST_H].into_boxed_slice();
+            let buf: Box<[u32; FROST_W * FROST_H]> = buf.try_into().ok().expect("fixed frost size");
+            let mut bmp: *mut GpBitmap = std::ptr::null_mut();
+            let mut wrap: *mut GpImageAttributes = std::ptr::null_mut();
+            if GdipCreateBitmapFromScan0(FROST_W as i32, FROST_H as i32, (FROST_W * 4) as i32, PARGB32, buf.as_ptr() as *mut u8, &mut bmp) == 0 && !bmp.is_null() {
+                GdipCreateImageAttributes(&mut wrap);
+                if !wrap.is_null() {
+                    GdipSetImageAttributesWrapMode(wrap, WrapModeTileFlipXY, 0, 0);
+                }
+                if slots.len() >= 6 { slots.remove(0); }
+                slots.push(TlsFrost { epoch: 0, alpha, buf, bmp, wrap });
+                idx = Some(slots.len() - 1);
+            } else {
+                if !bmp.is_null() { GdipDisposeImage(bmp as *mut GpImage); }
+                return;
+            }
+        }
+        let slot = &mut slots[idx.unwrap()];
+        if slot.epoch != epoch {
+            for (dst, &px) in slot.buf.iter_mut().zip(base_px.iter()) {
+                let cr = (((px >> 16) & 255) * alpha + 127) / 255;
+                let cg = (((px >> 8) & 255) * alpha + 127) / 255;
+                let cb = ((px & 255) * alpha + 127) / 255;
+                *dst = (alpha << 24) | (cr << 16) | (cg << 8) | cb;
+            }
+            slot.epoch = epoch;
+        }
+        let mut g: *mut GpGraphics = std::ptr::null_mut();
+        if GdipCreateFromHDC(dc, &mut g) != 0 || g.is_null() {
+            return;
+        }
+        GdipSetClipRectI(g, r.left, r.top, dw, dh, CombineModeIntersect);
+        GdipSetInterpolationMode(g, InterpolationModeBilinear);
+        GdipSetPixelOffsetMode(g, PixelOffsetModeHalf);
+        GdipDrawImageRectRectI(g, slot.bmp as *mut GpImage, r.left, r.top, dw, dh, sx, sy, sw, sh, UnitPixel, slot.wrap, 0, std::ptr::null_mut());
+        GdipDeleteGraphics(g);
+    });
+}
+
 unsafe fn set_accent(hwnd: windows_sys::Win32::Foundation::HWND, state: u32, flags: u32, color: u32) {
     use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
     #[repr(C)]

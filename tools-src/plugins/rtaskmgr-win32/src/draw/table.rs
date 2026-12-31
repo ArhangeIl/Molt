@@ -39,24 +39,38 @@ impl App {
             return;
         }
         g.fill(lay.nav, th.sidebar);
+        if g.hwnd != 0 && !th.contrast && th.dark && !th.square {
+            g.frosted(lay.nav, 0.16);
+        }
         let hover = if th.contrast { th.hover } else { th.sidebar.lerp(th.text, tok::surface::ROW_HOVER) };
         if ui.hit == Hit::NavToggle {
             g.round(lay.nav_toggle, g.dp(diameter::CONTROL), hover, None);
         }
         g.glyph(lay.nav_toggle, '\u{E700}', th.text, false);
+        if let Some(first_extra) = lay.nav_items.get(NAV_EXTRA_START) {
+            let y = lay.nav_extra_top;
+            if ui.nav_open {
+                g.text(R::new(first_extra.l + g.dp(space::COMPACT), y, lay.nav.r - g.dp(space::CONTROL), first_extra.t - g.dp(2)), nav_extra_label(), Font::Small, th.dim);
+            } else {
+                g.hline(lay.nav.l + g.dp(space::CONTROL), lay.nav.r - g.dp(space::CONTROL), (y + first_extra.t) / 2, th.divider);
+            }
+        }
         for (i, &r) in lay.nav_items.iter().enumerate() {
             let (page, icon, label) = NAV[i];
             let sel = page == ui.page;
-            let bg = if sel && !th.contrast { th.sidebar.lerp(th.text, tok::surface::NAV_SELECTION) }
-                else if sel { th.sel } else if ui.hit == Hit::Nav(i) { hover } else { th.sidebar };
-            if bg != th.sidebar {
-                g.round(r, g.dp(diameter::CONTROL), bg, None);
+            if sel && th.contrast {
+                g.round(r, g.dp(diameter::CONTROL), th.sel, None);
+            } else if sel {
+                g.round_alpha(r, g.dp(14), th.accent, 0.16, Some((th.accent, 0.48)));
+            } else if ui.hit == Hit::Nav(i) {
+                g.round_alpha(r, g.dp(14), th.text, 0.06, None);
             }
             let ir = R::new(r.l, r.t, r.l + g.dp(tok::nav::ICON_SLOT), r.b);
-            let ink = if th.contrast && sel { th.on_accent } else { th.text };
-            g.glyph(ir, icon, if sel && !th.contrast { th.accent.readable_on(bg) } else { ink }, false);
+            let icon_col = if th.contrast && sel { th.on_accent } else if sel { th.accent } else { th.dim.lerp(th.text, 0.65) };
+            let text_col = if th.contrast && sel { th.on_accent } else if sel || th.square { th.text } else { th.dim.lerp(th.text, 0.85) };
+            g.glyph(ir, icon, icon_col, false);
             if ui.nav_open {
-                g.text(R::new(ir.r, r.t, r.r - g.dp(space::COMPACT), r.b), label, Font::Ui, ink);
+                g.text(R::new(ir.r, r.t, r.r - g.dp(space::COMPACT), r.b), label, Font::Ui, text_col);
             }
         }
     }
@@ -68,6 +82,9 @@ impl App {
             return;
         }
         g.fill(lay.band, th.bg);
+        if g.hwnd != 0 && !th.contrast && th.dark && !th.square {
+            g.frosted(lay.band, 0.07);
+        }
         g.fill(R::new(lay.band.l, lay.band.b - DIVIDER_PX, lay.band.r, lay.band.b), th.divider);
         g.text(lay.title, page_title(ui.page), Font::Title, th.text);
         if ui.page_has_search() && !ui.search_open {
@@ -110,6 +127,23 @@ impl App {
         let xs = &lay.col_x;
         let area = lay.rows_area;
 
+        if lay.startup_banner.h() > 0 && g.shown(lay.startup_banner) {
+            let b = lay.startup_banner;
+            g.round_alpha(b, g.dp(12), th.panel, 0.92, Some((th.border, 1.0)));
+            let ic = R::new(b.l + g.dp(space::CONTROL), b.t, b.l + g.dp(space::CONTROL + 20), b.b);
+            g.glyph(ic, '\u{E946}', th.accent, true);
+            let msg = t!(
+                "Чтобы измерять влияние на загрузку и управлять системными пунктами, запустите от администратора",
+                "Run as administrator to measure boot impact and manage system startup items",
+                uk: "Щоб вимірювати вплив на завантаження і керувати системними пунктами, запустіть від адміністратора"
+            );
+            g.text(R::new(ic.r + g.dp(space::SMALL), b.t, lay.startup_btn.l - g.dp(space::COMPACT), b.b), msg, Font::Small, th.dim);
+            let btn_hov = ui.hit == Hit::AdminBanner;
+            g.round_alpha(lay.startup_btn, g.dp(10), if btn_hov { th.text } else { th.field }, if btn_hov { 0.14 } else { 0.85 }, Some((th.border, 0.9)));
+            let btn_lbl = t!("От администратора", "As administrator", uk: "Від адміністратора");
+            g.text_center(lay.startup_btn, btn_lbl, Font::Small, th.text);
+        }
+
         // шапка
         let sort = ui.sort_of(page);
         // the first column last and over the others: they slide under it (see `app::hscroll`)
@@ -123,12 +157,11 @@ impl App {
             if !g.shown(cell) {
                 continue;
             }
-            let fill = c.metric.map(|m| heat(&th, agg_value(d, m), 100.0));
             let hov = ui.hit == Hit::Header(i);
-            let back = match fill {
-                Some(f) if sort.0 != n => if hov { f.lerp(th.text, 0.06) } else { f },
-                _ if hov || sort.0 == n => if th.dark { th.heat1.lerp(th.bg, 0.45).lerp(fill.unwrap_or(th.bg), 0.5) } else { th.hover },
-                _ => th.bg,
+            let back = if hov || sort.0 == n {
+                if th.contrast { th.hover } else { th.bg.lerp(th.text, if hov { 0.06 } else { 0.035 }) }
+            } else {
+                th.bg
             };
             g.fill(cell, back);
             let dim = th.dim.readable_on(back);
@@ -140,13 +173,11 @@ impl App {
                 cell.r - pad, if totals { cell.b - g.dp(space::TIGHT) } else { cell.b });
             if totals && let Some(m) = c.metric {
                 let value = R::new(label.l, cell.t + pad, label.r, label.t);
-                g.text_right(value, &agg_text(d, m), Font::Big, ink);
+                let val_col = if agg_value(d, m) >= 75.0 && !th.contrast { th.warn } else { ink };
+                g.text_right(value, &agg_text(d, m), Font::Big, val_col);
             }
             let font = if totals { Font::Small } else { Font::Semibold };
             header_label(g, label, c, font, if totals { dim } else { ink }, (sort.0 == n).then_some(sort.1));
-            if i > 0 {
-                g.vline(cell.l, lay.header.t, lay.header.b, th.border);
-            }
         }
         g.hline(lay.header.l, lay.header.r, lay.header.b - 1, th.border);
         // граница, под которой курсор (или которую тянут): тонкая линия акцентом
@@ -198,10 +229,14 @@ impl App {
                 }
                 let mut tc = th.text.readable_on(base);
                 if let Some(Some((v, scale))) = row.heat.get(ci).filter(|_| !th.contrast) {
-                    let h = heat(&th, *v, *scale);
-                    let back = if selected { h.lerp(th.text, 0.07) } else if hovered { h.lerp(th.text, 0.04) } else { h };
-                    g.fill(cell, back);
-                    tc = if *v < 0.05 { th.dim } else { th.text }.readable_on(back);
+                    let ratio = (*v / *scale).clamp(0.0, 1.0);
+                    if ratio >= 0.05 {
+                        let a = 0.08 + 0.24 * ratio.sqrt() as f32;
+                        let pill_c = if ratio >= 0.75 { th.warn } else { th.accent };
+                        g.round_alpha(cell.inset(g.dp(2)), g.dp(8), pill_c, a, None);
+                    } else if *v < 0.05 {
+                        tc = th.dim.readable_on(base);
+                    }
                 }
                 let text = row.cells.get(ci).map(String::as_str).unwrap_or("");
                 let inner = R::new(cell.l + g.dp(space::COMPACT), cell.t, cell.r - g.dp(space::COMPACT), cell.b);
@@ -216,10 +251,15 @@ impl App {
                     if has_icon(page, row) {
                         let sz = g.dp(space::PANEL);
                         let ico = row.icon_path.as_deref().map_or(0, |p| d.res.icon(p));
-                        g.icon(if ico != 0 { ico } else { d.res.generic_icon }, x, y + (row_h - sz) / 2, sz);
+                        if ico != 0 {
+                            g.icon(ico, x, y + (row_h - sz) / 2, sz);
+                        } else {
+                            // Quiet monochrome vector glyph instead of loud repeated Windows generic executable icon
+                            g.glyph(R::new(x, y, x + sz, y + row_h), '\u{E912}', th.dim.lerp(th.bg, 0.25), true);
+                        }
                     }
                     g.text(R::new(cell.l + name_x(g, page, row), y, inner.r, y + row_h), text, Font::Compact, tc);
-                } else if page == Page::Processes && ci == cols.len() - 1 && row.sev > 0 {
+                } else if (page == Page::Processes && ci == cols.len() - 1 && row.sev > 0) || (page == Page::Startup && ci == 2 && row.sev > 0) || (page == Page::Rules && ci == 1 && row.sev > 0) {
                     let col = match row.sev {
                         3 => th.bad,
                         2 => th.warn,
@@ -232,11 +272,6 @@ impl App {
                     g.text(inner, text, Font::Compact, tc);
                 }
             }
-            for i in (1..lay.cols.len()).filter(|_| pass == 1) {
-                if cols[lay.cols[i]].metric.is_some() || cols[lay.cols[i - 1]].metric.is_some() {
-                    g.vline(xs[i], y, y + row_h, th.border);
-                }
-            }
         }
         g.unclip();
 
@@ -244,6 +279,13 @@ impl App {
             let ticks = if page == Page::Startup { u32::from(d.startup.is_some()) } else { d.ticks }; // it has a reading of its own
             let msg = empty_table_msg(page, ticks, &ui.search);
             g.text_center(R::new(area.l, area.t + g.px(30.0), area.r, area.t + g.px(70.0)), msg, Font::Ui, th.dim);
+        } else if lay.history_note.h() > 0 && g.shown(lay.history_note) {
+            let note = t!(
+                "История ещё собирается — со временем здесь появятся записи по минутам.",
+                "App history is still accumulating — more intervals will appear over time.",
+                uk: "Історія ще збирається — згодом тут з'являться записи за хвилинами."
+            );
+            g.text(lay.history_note, note, Font::Small, th.dim);
         }
 
         // полоса прокрутки
@@ -259,6 +301,8 @@ fn empty_table_msg(page: Page, ticks: u32, search: &str) -> &'static str {
         t!("Ничего не найдено", "Nothing found", ja: "見つかりません", pt: "Nada encontrado", zh: "未找到任何内容", es: "No se encontró nada", de: "Nichts gefunden", fr: "Aucun résultat", tr: "Bir şey bulunamadı", tw: "找不到任何項目", ko: "검색 결과가 없습니다", uk: "Нічого не знайдено", ar: "لم يتم العثور على شيء", pl: "Nic nie znaleziono")
     } else if ticks == 0 && matches!(page, Page::Processes | Page::Users | Page::Details | Page::Services | Page::Startup) {
         t!("Загрузка…", "Loading…", ja: "読み込み中…", pt: "Carregando…", zh: "加载中…", cs: "Načítání…", es: "Cargando…", de: "Wird geladen…", fr: "Chargement…", tr: "Yükleniyor…", tw: "載入中…", ko: "불러오는 중…", uk: "Завантаження…", ar: "جارٍ التحميل…", pl: "Ładowanie…")
+    } else if page == Page::History {
+        t!("История ещё собирается — записи появятся через минуту", "History is still accumulating — entries will appear shortly", uk: "Історія ще збирається — записи з'являться за хвилину")
     } else {
         t!("Нет данных", "No data", ar: "لا توجد بيانات", ja: "データなし", pt: "Sem dados", zh: "无数据", es: "Sin datos", de: "Keine Daten", fr: "Aucune donnée", tr: "Veri yok", tw: "無資料", uk: "Немає даних", pl: "Brak danych")
     }
@@ -276,11 +320,12 @@ mod tests {
             assert_eq!(empty_table_msg(page, 0, "abc"), "Ничего не найдено");
             assert_eq!(empty_table_msg(page, 1, "abc"), "Ничего не найдено");
         }
-        for page in [Page::History, Page::Rules, Page::Boost] {
+        for page in [Page::Rules, Page::Boost] {
             assert_eq!(empty_table_msg(page, 0, ""), "Нет данных");
             assert_eq!(empty_table_msg(page, 1, ""), "Нет данных");
             assert_eq!(empty_table_msg(page, 0, "abc"), "Ничего не найдено");
         }
+        assert!(empty_table_msg(Page::History, 0, "").contains("История"));
     }
 
     #[test]

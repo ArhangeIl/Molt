@@ -14,7 +14,7 @@
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0ea5e9?style=flat-square)
 ![Language](https://img.shields.io/badge/rust-1.90%2B-ff5a1f?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.1.0-14b8a6?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.0-14b8a6?style=flat-square)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)
 
 </div>
@@ -56,9 +56,9 @@
 
 | Бинарник | Назначение |
 |---|---|
-| `molt-explorer.exe` | Быстрый нативный файловый менеджер со вкладками в стиле браузера, плоскими иконками и обновлённым «Этот компьютер» |
-| `molt-taskmgr.exe` | Лёгкий диспетчер задач (включая GPU/NPU) |
-| `molt-settings.exe` | Тёмные системные параметры |
+| `molt-explorer.exe` | Быстрый нативный файловый менеджер со вкладками в стиле браузера, матовым стеклом, плоскими иконками и обновлённым «Этот компьютер» |
+| `molt-taskmgr.exe` | Лёгкий диспетчер задач в едином стиле `Molt` (матовое стекло, группировка «Дополнительно», спокойные графики GPU/NPU) |
+| `molt-settings.exe` | Тёмные системные параметры с матовым стеклом, обзором системы и быстрым доступом к дискам и безопасности |
 | `molt-du.exe` | Быстрый анализатор дискового пространства (интегрирован в виджет диска) |
 | `molt-photoview.exe` | Мгновенный просмотрщик изображений |
 | `molt-purge.exe` | Очистка кэша и временных файлов |
@@ -67,7 +67,7 @@
 
 ## Быстрая установка (из релиза)
 
-1. Скачайте `Molt-v1.1.0-win64.zip` из раздела **Releases** и распакуйте в любую папку.
+1. Скачайте `Molt-v1.2.0-win64.zip` из раздела **Releases** и распакуйте в любую папку.
 2. Запустите:
    ```powershell
    .\install.ps1

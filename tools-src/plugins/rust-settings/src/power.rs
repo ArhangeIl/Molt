@@ -15,10 +15,15 @@ pub fn size(bytes: u64) -> String {
     const MB: f64 = (1u64 << 20) as f64;
     const GB: f64 = 1024.0 * MB;
     let b = bytes as f64;
-    if b >= 1024.0 * GB { format!("{:.2} TB", b / (1024.0 * GB)) }
-    else if b >= GB { format!("{:.1} GB", b / GB) }
-    else if b >= MB { format!("{:.1} MB", b / MB) }
-    else { format!("{} KB", bytes.div_ceil(1024)) }
+    if b >= 1024.0 * GB {
+        format!("{:.2} {}", b / (1024.0 * GB), winrust_common::t!("ТБ", "TB", uk: "ТБ", fr: "To"))
+    } else if b >= GB {
+        format!("{:.1} {}", b / GB, winrust_common::t!("ГБ", "GB", uk: "ГБ", fr: "Go"))
+    } else if b >= MB {
+        format!("{:.1} {}", b / MB, winrust_common::t!("МБ", "MB", uk: "МБ", fr: "Mo"))
+    } else {
+        format!("{} {}", bytes.div_ceil(1024), winrust_common::t!("КБ", "KB", uk: "КБ", fr: "Ko"))
+    }
 }
 
 /// "73%, on battery" / "100%, plugged in" / "No battery".
@@ -44,10 +49,13 @@ pub fn percent() -> Option<u8> {
     (unsafe { GetSystemPowerStatus(&mut s) } != 0 && s.BatteryFlag & 128 == 0 && s.BatteryLifePercent <= 100).then_some(s.BatteryLifePercent)
 }
 
+static DRIVES_CACHE: std::sync::Mutex<Option<(std::time::Instant, Vec<(char, u64, u64)>)>> = std::sync::Mutex::new(None);
+static DRIVES_BUSY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Fixed drives as (letter, free, total).
 pub fn drives() -> Vec<(char, u64, u64)> {
     let mask = unsafe { GetLogicalDrives() };
-    (0..26u8)
+    let list: Vec<_> = (0..26u8)
         .filter(|i| mask >> i & 1 == 1)
         .filter_map(|i| {
             let root: Vec<u16> = format!("{}:\\", (b'A' + i) as char).encode_utf16().chain([0]).collect();
@@ -57,7 +65,31 @@ pub fn drives() -> Vec<(char, u64, u64)> {
             let (mut free, mut total, mut _all) = (0u64, 0u64, 0u64);
             (unsafe { GetDiskFreeSpaceExW(root.as_ptr(), &mut free, &mut total, &mut _all) } != 0).then_some(((b'A' + i) as char, free, total))
         })
-        .collect()
+        .collect();
+    if let Ok(mut c) = DRIVES_CACHE.lock() {
+        *c = Some((std::time::Instant::now(), list.clone()));
+    }
+    list
+}
+
+/// Non-blocking fixed drives list for UI page builds: returns the latest snapshot immediately and refreshes
+/// in a background thread when uncached or older than 4 seconds so sleeping HDDs never block UI clicks.
+pub fn drives_cached(on_ready: fn()) -> Vec<(char, u64, u64)> {
+    let (cached, fresh) = match DRIVES_CACHE.lock() {
+        Ok(c) => match c.as_ref() {
+            Some((at, v)) => (Some(v.clone()), at.elapsed() < std::time::Duration::from_secs(4)),
+            None => (None, false),
+        },
+        Err(_) => (None, false),
+    };
+    if !fresh && !DRIVES_BUSY.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        std::thread::spawn(move || {
+            let _ = drives();
+            DRIVES_BUSY.store(false, std::sync::atomic::Ordering::Relaxed);
+            on_ready();
+        });
+    }
+    cached.unwrap_or_default()
 }
 
 fn schemes() -> Vec<GUID> {
@@ -298,10 +330,10 @@ mod tests {
 
     #[test]
     fn sizes_read_in_kb_to_tb() {
-        assert_eq!(size(500 << 30), "500.0 GB");
-        assert_eq!(size(2 << 40), "2.00 TB");
-        assert_eq!((size(1 << 30), size(12 << 20)), ("1.0 GB".into(), "12.0 MB".into()));
-        assert_eq!((size(1500), size(1), size(0)), ("2 KB".into(), "1 KB".into(), "0 KB".into()));
+        assert_eq!(size(500 << 30), "500.0 ГБ");
+        assert_eq!(size(2 << 40), "2.00 ТБ");
+        assert_eq!((size(1 << 30), size(12 << 20)), ("1.0 ГБ".into(), "12.0 МБ".into()));
+        assert_eq!((size(1500), size(1), size(0)), ("2 КБ".into(), "1 КБ".into(), "0 КБ".into()));
     }
 
     #[test]

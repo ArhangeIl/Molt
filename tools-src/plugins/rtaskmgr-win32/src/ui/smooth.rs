@@ -57,6 +57,10 @@ impl G<'_> {
 
 impl Smooth {
     pub(super) fn rounded(&self, r: R, diameter: i32, color: Rgb) -> bool {
+        self.rounded_alpha(r, diameter, color, 255)
+    }
+
+    pub(super) fn rounded_alpha(&self, r: R, diameter: i32, color: Rgb, alpha: u8) -> bool {
         let (x, y) = (r.l as f32 - 0.5, r.t as f32 - 0.5);
         let d = diameter.min(r.w()).min(r.h()).max(1) as f32;
         let (right, bottom) = (x + r.w() as f32 - d, y + r.h() as f32 - d);
@@ -64,7 +68,7 @@ impl Smooth {
             let mut path = null_mut();
             if GdipCreatePath(FillModeWinding, &mut path) != Ok { return false; }
             let mut brush = null_mut();
-            let mut status = GdipCreateSolidFill(argb_u8(color.c(), 255), &mut brush);
+            let mut status = GdipCreateSolidFill(argb_u8(color.c(), alpha), &mut brush);
             if status == Ok {
                 for (l, t, start) in [(x, y, 180.), (right, y, 270.), (right, bottom, 0.), (x, bottom, 90.)] {
                     GdipAddPathArc(path, l, t, d, d, start, 90.);
@@ -72,6 +76,33 @@ impl Smooth {
                 GdipClosePathFigure(path);
                 status = GdipFillPath(self.0, brush.cast(), path);
                 GdipDeleteBrush(brush.cast());
+            }
+            GdipDeletePath(path);
+            status == Ok
+        }
+    }
+
+    pub(super) fn rounded_stroke_alpha(&self, r: R, diameter: i32, color: Rgb, alpha: u8, width: f32) -> bool {
+        let w = r.w() as f32 - width;
+        let h = r.h() as f32 - width;
+        if w <= 1.0 || h <= 1.0 { return true; }
+        let half = width / 2.0;
+        let (x, y) = (r.l as f32 + half - 0.5, r.t as f32 + half - 0.5);
+        let d = diameter.min(r.w()).min(r.h()).max(1) as f32 - width;
+        let d = d.max(1.0);
+        let (right, bottom) = (x + w - d, y + h - d);
+        unsafe {
+            let mut path = null_mut();
+            if GdipCreatePath(FillModeWinding, &mut path) != Ok { return false; }
+            let mut pen = null_mut();
+            let mut status = GdipCreatePen1(argb_u8(color.c(), alpha), width, UnitPixel, &mut pen);
+            if status == Ok {
+                for (l, t, start) in [(x, y, 180.), (right, y, 270.), (right, bottom, 0.), (x, bottom, 90.)] {
+                    GdipAddPathArc(path, l, t, d, d, start, 90.);
+                }
+                GdipClosePathFigure(path);
+                status = GdipDrawPath(self.0, pen, path);
+                GdipDeletePen(pen);
             }
             GdipDeletePath(path);
             status == Ok

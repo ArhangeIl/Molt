@@ -59,7 +59,7 @@ dependencies = [
 
 [[package]]
 name = "molt-compose"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "molt-motion",
  "molt-shapes",
@@ -70,7 +70,7 @@ dependencies = [
 
 [[package]]
 name = "molt-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "miniz_oxide",
  "molt-shapes",
@@ -81,11 +81,11 @@ dependencies = [
 
 [[package]]
 name = "molt-motion"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "molt-platform"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "molt-core",
  "windows",
@@ -96,14 +96,14 @@ dependencies = [
 
 [[package]]
 name = "molt-shapes"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "molt-shell"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "molt-compose",
  "molt-core",

@@ -8,16 +8,17 @@ pub(super) struct Layout {
     pub(super) height: i32,
     pub(super) display_card: usize,
     pub(super) new_card: Option<RECT>,
+    pub(super) sec_card: Option<RECT>,
 }
 
 /// Places everything for a column `w` wide (logical px, from its top left corner): two columns of cards, one when narrow.
-pub(super) fn layout(w: i32, rates: usize, bright: bool, new_items: usize) -> Layout {
+pub(super) fn layout(w: i32, rates: usize, bright: bool, new_items: usize, sec_warn: bool) -> Layout {
     let two = w >= 600;
     let half = if two { (w - GAP) / 2 } else { w };
     let at = |x: i32, y: i32, w: i32, h: i32| RECT { left: x, top: y, right: x + w, bottom: y + h };
     let (mut cards, mut parts) = (vec![], vec![]);
     // New in this update (shown only after an update until dismissed)
-    let (mut y0, mut new_card) = (0, None);
+    let (mut y0, mut new_card, mut sec_card) = (0, None, None);
     if new_items > 0 {
         let cols = if two { 2 } else { 1 };
         let lines = new_items.div_ceil(cols as usize) as i32;
@@ -34,6 +35,15 @@ pub(super) fn layout(w: i32, rates: usize, bright: bool, new_items: usize) -> La
         }
         y0 = h + GAP;
     }
+    // Active Security warning (shown only when a real Security problem is reported)
+    if sec_warn {
+        let sc = at(0, y0, w, 56);
+        cards.push(sc);
+        sec_card = Some(sc);
+        let bw = 104.min((w - 2 * PAD) / 3).max(72);
+        parts.push((Part::OpenSecurity, at(w - PAD - bw, y0 + 12, bw, 32)));
+        y0 += 56 + GAP;
+    }
     // Display
     let display_card = cards.len();
     let iw = half - 2 * PAD;
@@ -49,17 +59,17 @@ pub(super) fn layout(w: i32, rates: usize, bright: bool, new_items: usize) -> La
     parts.push((Part::Res, at(PAD, y0 + 204, iw, 34)));
     // Sound, Power & storage
     let (x, y) = if two { (w - half, y0) } else { (0, y0 + 250 + GAP) };
-    cards.push(at(x, y, half, 156));
+    cards.push(at(x, y, half, 148));
     parts.push((Part::Title(1), at(x + PAD, y + 8, iw, 28)));
-    parts.push((Part::Vol, at(x + PAD, y + 60, iw, 28)));
-    parts.push((Part::Out, at(x + PAD, y + 112, iw, 30)));
-    let y = y + 156 + GAP;
-    cards.push(at(x, y, half, 80));
+    parts.push((Part::Vol, at(x + PAD, y + 56, iw, 28)));
+    parts.push((Part::Out, at(x + PAD, y + 104, iw, 30)));
+    let y = y + 148 + GAP;
+    cards.push(at(x, y, half, 88));
     parts.push((Part::Title(2), at(x + PAD, y + 8, iw, 28)));
-    parts.push((Part::Disk, at(x + PAD, y + 40, (iw - 10) / 2, 28)));
-    parts.push((Part::Power, at(x + PAD + (iw + 10) / 2, y + 40, (iw - 10) / 2, 28)));
+    parts.push((Part::Disk, at(x + PAD, y + 42, (iw - 10) / 2, 32)));
+    parts.push((Part::Power, at(x + PAD + (iw + 10) / 2, y + 42, (iw - 10) / 2, 32)));
     // Network & devices
-    let (y, iw) = (y + 80 + GAP, w - 2 * PAD);
+    let (y, iw) = (y + 88 + GAP, w - 2 * PAD);
     cards.push(at(0, y, w, 86));
     parts.push((Part::Title(NET_PAGE), at(PAD, y + 8, iw, 28)));
     parts.push((Part::Net, at(PAD, y + 42, (iw - 10) / 2, 32)));
@@ -70,16 +80,7 @@ pub(super) fn layout(w: i32, rates: usize, bright: bool, new_items: usize) -> La
     parts.push((Part::Title(WU_PAGE), at(PAD, y + 8, iw, 28)));
     parts.push((Part::Update, at(PAD, y + 42, (iw - 10) * 2 / 3, 32)));
     parts.push((Part::Check, at(w - PAD - (iw - 10) / 3, y + 42, (iw - 10) / 3, 32)));
-    // Security & settings
-    let y = y + 86 + GAP;
-    let cols = if w >= 600 { 4 } else { 2 };
-    let lines = TILES.len() as i32 / cols;
-    cards.push(at(0, y, w, 44 + lines * 58));
-    let tw = (iw - 10 * (cols - 1)) / cols;
-    for k in 0..TILES.len() as i32 {
-        parts.push((Part::Tile(k as usize), at(PAD + (k % cols) * (tw + 10), y + 42 + (k / cols) * 58, tw, 48)));
-    }
-    Layout { cards, parts, height: y + 44 + lines * 58, display_card, new_card }
+    Layout { cards, parts, height: y + 86, display_card, new_card, sec_card }
 }
 
 /// Which of `rates` (lowest first) become buttons, as indices: all of up to four, else the current one, the lowest from
@@ -107,18 +108,21 @@ mod tests {
     fn parts_stay_inside_one_card_and_never_overlap_at_any_width() {
         for w in (330..=900).step_by(10) {
             for new_items in [0, 1, 2, 4] {
-                for (rates, bright) in [(0, false), (1, true), (4, true)] {
-                    let l = layout(w, rates, bright, new_items);
-                    assert_eq!(l.new_card.is_some(), new_items > 0);
-                    assert_eq!(l.display_card, usize::from(new_items > 0));
-                    for (i, (pt, r)) in l.parts.iter().enumerate() {
-                    assert!(r.right > r.left && r.bottom > r.top, "{pt:?} is empty at {w}");
-                    assert_eq!(l.cards.iter().filter(|c| r.left >= c.left && r.right <= c.right && r.top >= c.top && r.bottom <= c.bottom).count(), 1, "{pt:?} at {w}");
-                    for (other, o) in &l.parts[i + 1..] {
-                        assert!(o.left >= r.right || o.right <= r.left || o.top >= r.bottom || o.bottom <= r.top, "{pt:?} over {other:?} at {w}");
+                for sec_warn in [false, true] {
+                    for (rates, bright) in [(0, false), (1, true), (4, true)] {
+                        let l = layout(w, rates, bright, new_items, sec_warn);
+                        assert_eq!(l.new_card.is_some(), new_items > 0);
+                        assert_eq!(l.sec_card.is_some(), sec_warn);
+                        assert_eq!(l.display_card, usize::from(new_items > 0) + usize::from(sec_warn));
+                        for (i, (pt, r)) in l.parts.iter().enumerate() {
+                        assert!(r.right > r.left && r.bottom > r.top, "{pt:?} is empty at {w}");
+                        assert_eq!(l.cards.iter().filter(|c| r.left >= c.left && r.right <= c.right && r.top >= c.top && r.bottom <= c.bottom).count(), 1, "{pt:?} at {w}");
+                        for (other, o) in &l.parts[i + 1..] {
+                            assert!(o.left >= r.right || o.right <= r.left || o.top >= r.bottom || o.bottom <= r.top, "{pt:?} over {other:?} at {w}");
+                        }
                     }
-                }
-                    assert!(l.cards.iter().all(|c| c.left >= 0 && c.right <= w && c.bottom <= l.height));
+                        assert!(l.cards.iter().all(|c| c.left >= 0 && c.right <= w && c.bottom <= l.height));
+                    }
                 }
             }
         }

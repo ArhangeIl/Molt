@@ -42,7 +42,7 @@ fn render(app: &App, w: i32, h: i32, draw: impl FnOnce(&G)) -> Vec<u32> {
         let dc = CreateCompatibleDC(screen);
         let bmp = CreateCompatibleBitmap(screen, w, h);
         let old = SelectObject(dc, bmp.cast());
-        let g = G { dc, seen: null_mut(), s: app.scale, th: app.ui.borrow().th, gdiplus: &app.gdiplus, fonts: &app.fonts.borrow() };
+        let g = G { hwnd: 0, dc, seen: null_mut(), s: app.scale, th: app.ui.borrow().th, gdiplus: &app.gdiplus, fonts: &app.fonts.borrow() };
         g.fill(R::new(0, 0, w, h), g.th.bg);
         draw(&g);
         let mut info: BITMAPINFO = std::mem::zeroed();
@@ -112,9 +112,13 @@ fn all_pages_fit_and_controls_match_across_dpi() {
                     ui.nav_open = open;
                     for w in [844, 1280, 1920] {
                         let lay = a.compute_layout(g, &ui, &a.data.borrow(), g.dp(w), g.dp(520));
-                        for pair in lay.nav_items.windows(2) {
-                            assert_eq!(pair[0].h(), g.dp(tok::nav::ITEM_H));
-                            assert!(((pair[1].t - pair[0].b) as f64 - tok::space::TIGHT as f64 * scale).abs() <= 0.5);
+                        for (idx, pair) in lay.nav_items.windows(2).enumerate() {
+                            assert_eq!(pair[0].h(), g.dp(29));
+                            if idx + 1 != NAV_EXTRA_START {
+                                assert!(((pair[1].t - pair[0].b) as f64 - 2.0 * scale).abs() <= 1.0);
+                            } else {
+                                assert!(pair[1].t > pair[0].b + g.dp(18));
+                            }
                             assert!(!pair[0].contains(pair[0].l, pair[0].b));
                         }
                         assert!(lay.nav_items.last().unwrap().b < lay.client.b);

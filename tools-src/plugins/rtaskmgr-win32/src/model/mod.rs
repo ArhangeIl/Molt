@@ -24,18 +24,25 @@ pub enum Page {
     Boost,
 }
 
-/// Пункты боковой панели: страница, символ значка, подпись.
+pub const NAV_EXTRA_START: usize = 8;
+
+pub fn nav_extra_label() -> &'static str {
+    t!("Дополнительно", "Advanced", ar: "إضافي", ja: "詳細設定", pt: "Avançado", zh: "高级", es: "Avanzado", de: "Erweitert", fr: "Avancé", tr: "Gelişmiş", tw: "進階", uk: "Додатково", pl: "Zaawansowane")
+}
+
+/// Пункты боковой панели: страница, символ значка, подпись. Последние 3 входят в группу «Дополнительно».
 pub static NAV: std::sync::LazyLock<[(Page, char, &'static str); 11]> = std::sync::LazyLock::new(|| [
     (Page::Processes, '\u{E9D9}', t!("Процессы", "Processes", ar: "العمليات", ja: "プロセス", pt: "Processos", zh: "进程", es: "Procesos", de: "Prozesse", fr: "Processus", tr: "İşlemler", tw: "處理程序", uk: "Процеси", pl: "Procesy")),
     (Page::Performance, '\u{E9D2}', t!("Производительность", "Performance", ar: "الأداء", ja: "パフォーマンス", pt: "Desempenho", zh: "性能", es: "Rendimiento", de: "Leistung", fr: "Performances", tr: "Performans", tw: "效能", uk: "Продуктивність", pl: "Wydajność")),
     (Page::History, '\u{E81C}', t!("Журнал приложений", "App history", ar: "محفوظات التطبيق", ja: "アプリの履歴", pt: "Histórico de apps", zh: "应用历史记录", es: "Historial de aplicaciones", de: "App-Verlauf", fr: "Historique des applications", tr: "Uygulama geçmişi", tw: "應用程式歷程記錄", uk: "Журнал програм", pl: "Historia aplikacji")),
     (Page::Startup, '\u{EC4A}', t!("Автозагрузка", "Startup", ar: "بدء التشغيل", ja: "スタートアップ", pt: "Inicialização", zh: "启动项", es: "Inicio", de: "Autostart", fr: "Démarrage", tr: "Başlangıç", tw: "開機啟動", uk: "Автозавантаження", pl: "Autostart")),
     (Page::Users, '\u{E77B}', t!("Пользователи", "Users", ar: "المستخدمون", ja: "ユーザー", pt: "Usuários", zh: "用户", es: "Usuarios", de: "Benutzer", fr: "Utilisateurs", tr: "Kullanıcılar", tw: "使用者", uk: "Користувачі", pl: "Użytkownicy")),
-    (Page::Details, '\u{EA37}', t!("Подробности", "Details", ar: "التفاصيل", ja: "詳細", pt: "Detalhes", zh: "详细信息", es: "Detalles", fr: "Détails", tr: "Ayrıntılar", tw: "詳細資料", uk: "Подробиці", de: "Details", pl: "Szczegóły")),
     (Page::Services, '\u{E9F5}', t!("Службы", "Services", ar: "الخدمات", ja: "サービス", pt: "Serviços", zh: "服务", es: "Servicios", de: "Dienste", tr: "Hizmetler", tw: "服務", uk: "Служби", pl: "Usługi")),
     (Page::Insights, '\u{E946}', t!("Что тормозит", "What's slow", ar: "ما البطيء", ja: "遅い原因", pt: "O que está lento", zh: "什么在变慢", es: "Qué va lento", de: "Was bremst", fr: "Ce qui ralentit", tr: "Ne yavaşlatıyor?", tw: "變慢原因", uk: "Що гальмує", pl: "Co spowalnia")),
-    (Page::Rules, '\u{E7BA}', t!("Правила", "Rules", ar: "القواعد", ja: "ルール", pt: "Regras", zh: "规则", es: "Reglas", de: "Regeln", fr: "Règles", tr: "Kurallar", tw: "規則", uk: "Правила", pl: "Reguły")),
     (Page::Settings, '\u{E713}', t!("Параметры", "Settings", ar: "الإعدادات", ja: "設定", pt: "Configurações", zh: "设置", es: "Configuración", de: "Einstellungen", fr: "Paramètres", tr: "Ayarlar", tw: "設定", uk: "Параметри", pl: "Ustawienia")),
+    // Группа «Дополнительно»
+    (Page::Details, '\u{EA37}', t!("Подробности", "Details", ar: "التفاصيل", ja: "詳細", pt: "Detalhes", zh: "详细信息", es: "Detalles", fr: "Détails", tr: "Ayrıntılar", tw: "詳細資料", uk: "Подробиці", de: "Details", pl: "Szczegóły")),
+    (Page::Rules, '\u{E7BA}', t!("Правила", "Rules", ar: "القواعد", ja: "ルール", pt: "Regras", zh: "规则", es: "Reglas", de: "Regeln", fr: "Règles", tr: "Kurallar", tw: "規則", uk: "Правила", pl: "Reguły")),
     // последней: настройки хранят номер открытой страницы, вставка в середину сдвинула бы его
     (Page::Boost, '\u{E945}', t!("Ускорение", "Speed", ar: "السرعة", ja: "速度", pt: "Velocidade", zh: "速度", es: "Velocidad", de: "Beschleunigung", fr: "Vitesse", tr: "Hız", tw: "速度", uk: "Прискорення", pl: "Przyspieszenie")),
 ]);

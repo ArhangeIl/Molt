@@ -5,6 +5,20 @@
 /// (index in `columns()`, shown), left to right. A hidden column keeps its place for when it is shown again.
 pub type Order = Vec<(usize, bool)>;
 
+/// Default-hidden columns per page when no user customization was saved yet:
+/// hide Processes' "Suspicious" (index 7) and Startup's "Command" (index 4) to prevent horizontal scroll & clutter.
+pub fn whole_for(page: usize, saved: Option<&Order>, n: usize) -> Order {
+    if let Some(o) = saved {
+        return whole(Some(o), n);
+    }
+    (0..n)
+        .map(|c| {
+            let hidden = (page == 0 && c == 7) || (page == 3 && c == 4);
+            (c, !hidden)
+        })
+        .collect()
+}
+
 /// The saved order made whole for a page of `n` columns: unknown and repeated ones dropped, missing ones (added by a
 /// newer version) appended as shown.
 pub fn whole(saved: Option<&Order>, n: usize) -> Order {

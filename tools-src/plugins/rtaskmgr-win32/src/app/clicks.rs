@@ -31,6 +31,7 @@ impl App {
                 ui.nav_open = !ui.nav_open;
             }
             Hit::Nav(i) => self.go_page(NAV[i].0),
+            Hit::AdminBanner => self.do_act(Act::RelaunchAdmin),
             Hit::Button(b) => self.on_button(hwnd, b),
             Hit::ColResize(i) => {
                 {
