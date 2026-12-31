@@ -5,7 +5,7 @@ use windows_sys::Win32::{UI::Input::KeyboardAndMouse::{GetFocus}};
 
 // ---------- layout and hit testing ----------
 
-pub(crate) struct Layout { pub(crate) tabs: Vec<RECT>, pub(crate) close: Vec<RECT>, pub(crate) tabs_prev: RECT, pub(crate) tabs_next: RECT, pub(crate) tab_first: usize, pub(crate) tab_visible: usize, pub(crate) plus: RECT, pub(crate) back: RECT, pub(crate) fwd: RECT, pub(crate) up: RECT, pub(crate) reload: RECT, pub(crate) new: RECT, pub(crate) pill: RECT, pub(crate) search: RECT, pub(crate) view: RECT, pub(crate) side: RECT, pub(crate) more: RECT, pub(crate) cmds: Vec<RECT> }
+pub(crate) struct Layout { pub(crate) tabs: Vec<RECT>, pub(crate) close: Vec<RECT>, pub(crate) tabs_prev: RECT, pub(crate) tabs_next: RECT, pub(crate) tab_first: usize, pub(crate) tab_visible: usize, pub(crate) plus: RECT, pub(crate) win_min: RECT, pub(crate) win_max: RECT, pub(crate) win_close: RECT, pub(crate) back: RECT, pub(crate) fwd: RECT, pub(crate) up: RECT, pub(crate) reload: RECT, pub(crate) new: RECT, pub(crate) pill: RECT, pub(crate) search: RECT, pub(crate) view: RECT, pub(crate) side: RECT, pub(crate) more: RECT, pub(crate) cmds: Vec<RECT> }
 
 impl Layout {
     pub(crate) fn can_prev(&self) -> bool { self.tabs_prev.right > self.tabs_prev.left && self.tab_first > 0 }
@@ -51,7 +51,8 @@ pub(crate) fn layout(cw: i32, n: usize) -> Layout {
     let gap = sc(4);
     let step = bs + gap;
     let pad = sc(12).min(((cw - bs) / 2).max(0));
-    let slots = (cw - 2 * pad + gap) / step;
+    let group_gap = sc(10);
+    let slots = (cw - 2 * pad - group_gap + gap) / step;
     let hidden = rc(0, 0, 0, 0);
     let mut left = pad;
     let mut take_left = |priority| {
@@ -65,30 +66,32 @@ pub(crate) fn layout(cw: i32, n: usize) -> Layout {
     let up = take_left(4);
     let reload = take_left(6);
     let mut right = cw - pad;
-    let mut take_right = |priority| {
+    let take_right = |right: &mut i32, priority| {
         if slots < priority { return hidden; }
-        let x = right;
-        right -= step;
+        let x = *right;
+        *right -= step;
         rc(x - bs, by0, x, by1)
     };
-    let more = if slots == 0 { rc(0, by0, cw, by1) } else { take_right(1) };
-    let side = take_right(8);
-    let view = take_right(7);
-    let search = take_right(3);
+    let more = if slots == 0 { rc(0, by0, cw, by1) } else { take_right(&mut right, 1) };
+    let side = take_right(&mut right, 8);
+    let view = take_right(&mut right, 7);
+    if view.right > view.left { right -= group_gap; }
+    let search = take_right(&mut right, 3);
     let (can_new, drives) = ST.with(|s| s.try_borrow().map_or((false, false), |s| (can_create(&s.dir), this_pc(&s.dir))));
-    let new_left = reload.right + sc(6);
+    let new_left = reload.right + sc(14);
     let new = if can_new && slots >= 9 {
         let room = search.left - new_left - sc(8);
         let width = if new_button_w() <= room { new_button_w() } else { bs };
         if width <= room { rc(new_left, by0, new_left + width, by1) } else { hidden }
     } else { hidden };
-    // A separate address row frees the whole gap between navigation and Search.
-    let start = new.right.max(left - gap) + sc(8);
+    // Separate navigation, edit (Cut/Copy/Paste/Rename/Delete), and launch (PowerShell) groups by spacing.
+    let start = new.right.max(left - gap + sc(8)) + sc(8);
     let reserve = if separate_address(cw) { 0 } else { sc(120) + sc(8) };
-    let limit = search.left - sc(8) - reserve;
+    let limit = search.left - sc(10) - reserve;
     let cmds: Vec<RECT> = if drives || slots < 8 { vec![] } else {
         (0..CMD_GLYPHS.len() as i32).map(|i| {
-            let x = start + i * step;
+            let group_extra = if i >= 5 { sc(10) } else { 0 };
+            let x = start + i * step + group_extra;
             rc(x, by0, x + bs, by1)
         }).take_while(|r| r.right <= limit).collect()
     };
@@ -98,7 +101,19 @@ pub(crate) fn layout(cw: i32, n: usize) -> Layout {
     } else {
         rc(cmds.last().map_or(start, |r| r.right + sc(8)), by0, search.left - sc(8), by1)
     };
-    Layout { tabs, close, tabs_prev, tabs_next, tab_first, tab_visible, plus, back, fwd, up, reload, new, pill, search, view, side, more, cmds }
+    let bw = caption_btn_w(cw);
+    let bh = sc(36);
+    let win_close = rc((cw - bw).max(0), 0, cw.max(0), bh);
+    let win_max = rc((cw - bw * 2).max(0), 0, (cw - bw).max(0), bh);
+    let win_min = rc((cw - bw * 3).max(0), 0, (cw - bw * 2).max(0), bh);
+    Layout { tabs, close, tabs_prev, tabs_next, tab_first, tab_visible, plus, win_min, win_max, win_close, back, fwd, up, reload, new, pill, search, view, side, more, cmds }
+}
+
+pub(crate) unsafe fn chrome_empty_at(chrome: HWND, x: i32, y: i32) -> bool {
+    let mut r: RECT = std::mem::zeroed();
+    GetClientRect(chrome, &mut r);
+    let n = ST.with(|c| c.try_borrow().map_or(1, |s| s.tabs.len()));
+    hit(&layout(r.right, n), x, y) == NONE
 }
 
 pub(crate) fn inside(r: &RECT, x: i32, y: i32) -> bool { x >= r.left && x < r.right && y >= r.top && y < r.bottom }
@@ -176,7 +191,7 @@ pub unsafe fn clear_remote_tab_drag(_h: HWND) {
 pub(crate) fn hit(l: &Layout, x: i32, y: i32) -> i32 {
     for (i, c) in l.close.iter().enumerate() { if inside(c, x, y) { return CLOSE + i as i32; } }
     for (i, t) in l.tabs.iter().enumerate() { if inside(t, x, y) { return TAB + i as i32; } }
-    for (k, r) in [(BACK, &l.back), (FWD, &l.fwd), (UP, &l.up), (RELOAD, &l.reload), (NEW, &l.new), (SEARCH, &l.search), (VIEW, &l.view), (SIDE, &l.side), (MORE, &l.more), (TABS_PREV, &l.tabs_prev), (TABS_NEXT, &l.tabs_next), (PLUS, &l.plus)] {
+    for (k, r) in [(WIN_CLOSE, &l.win_close), (WIN_MAX, &l.win_max), (WIN_MIN, &l.win_min), (BACK, &l.back), (FWD, &l.fwd), (UP, &l.up), (RELOAD, &l.reload), (NEW, &l.new), (SEARCH, &l.search), (VIEW, &l.view), (SIDE, &l.side), (MORE, &l.more), (TABS_PREV, &l.tabs_prev), (TABS_NEXT, &l.tabs_next), (PLUS, &l.plus)] {
         if inside(r, x, y) { return k; }
     }
     for (i, r) in l.cmds.iter().enumerate() { if inside(r, x, y) { return CMD + i as i32; } }

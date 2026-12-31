@@ -137,11 +137,6 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
         let (picked, pulled) = drag.map_or((false, false), |d| (d.from == i, d.from == i && d.outside && (l.tabs.len() > 1 || !d.target.is_null())));
         // the dragged tab is dimmed in its old place (or lit while it is being pulled out into a new window)
         fill(dc, *t, if pulled { mix(base, pal().accent, 0.45) } else if picked { mix(base, pal().bg, 0.55) } else { base }, sc(8));
-        if ta > 0.01 {
-            let half = sc(12).min((t.right - t.left) / 2);
-            let cx = (t.left + t.right) / 2;
-            fill(dc, rc(cx - half, t.bottom - sc(3), cx + half, t.bottom), mix(pal().active, pal().accent, ta), sc(3));
-        }
         let close = l.close[i];
         let (mut text_r, has_spot) = tab_caption(*t, close, colors[i].is_some());
         nav_icons::draw_tab_icon(dc, hwnd, &tab_dirs[i], *t, close, colors[i], ta, f_small, &mut text_r, has_spot);
@@ -181,6 +176,29 @@ pub(crate) unsafe fn paint_chrome(hwnd: HWND) {
     if l.plus.right > l.plus.left {
         glow(dc, PLUS, l.plus, pal().bg, pal().hover, sc(6), hot == PLUS);
         text(dc, "\u{E710}", l.plus, pal().dim, DT_CENTER);
+    }
+
+    // window caption buttons (minimize, maximize/restore, close)
+    let zoomed = IsZoomed(GetParent(hwnd)) != 0;
+    for (k, r, g) in [
+        (WIN_MIN, l.win_min, "\u{E921}"),
+        (WIN_MAX, l.win_max, if zoomed { "\u{E923}" } else { "\u{E922}" }),
+        (WIN_CLOSE, l.win_close, "\u{E8BB}"),
+    ] {
+        if r.right <= r.left { continue; }
+        let is_hot = hot == k;
+        if k == WIN_CLOSE {
+            let p = press_t(k);
+            let t = hv(k, is_hot);
+            if t > 0.01 || p > 0.0 {
+                let red = winrust_common::style::rgb(196, 43, 28);
+                fill(dc, r, mix(pal().bg, mix(red, 0x00FF_FFFF, 0.15 * p), t.max(p)), 0);
+            }
+            text(dc, g, r, mix(pal().dim, 0x00FF_FFFF, t.max(p)), DT_CENTER);
+        } else {
+            glow(dc, k, r, pal().bg, pal().hover, sc(4), is_hot);
+            text(dc, g, r, if is_hot { pal().text } else { pal().dim }, DT_CENTER);
+        }
     }
 
     // toolbar buttons

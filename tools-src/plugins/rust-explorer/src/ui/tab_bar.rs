@@ -14,11 +14,20 @@ pub(crate) struct TabMetrics {
 impl TabMetrics {
     pub(crate) fn current() -> Self {
         Self {
-            top: sc(8), bottom: sc(36), pad: sc(12), gap: sc(4), min_w: sc(44), max_w: sc(220),
+            top: sc(6), bottom: sc(36), pad: sc(12), gap: sc(4), min_w: sc(44), max_w: sc(220),
             close_w_min: sc(72), close_fit: sc(32), close_l: sc(26), close_r: sc(6), close_half_h: sc(10),
             plus_w: sc(26), nav_w: sc(24), btn_inset_y: sc(2), reserve_w: sc(36),
         }
     }
+}
+
+pub(crate) fn caption_btn_w(cw: i32) -> i32 {
+    if cw <= 0 { 0 } else { sc(44).min((cw / 5).max(1)) }
+}
+
+pub(crate) fn caption_buttons_w(cw: i32) -> i32 {
+    let bw = caption_btn_w(cw);
+    if bw == 0 { 0 } else { bw * 3 + sc(8).min((cw - bw * 3).max(0) / 2) }
 }
 
 /// Laid-out tab strip. `tabs` and `close` keep real tab indices (`0..n`); off-screen tabs have empty rects.
@@ -176,15 +185,18 @@ impl TabScrollState {
 thread_local! { static TAB_SCROLL: RefCell<TabScrollState> = const { RefCell::new(TabScrollState::new()) }; }
 
 pub(crate) fn layout_tabs(cw: i32, n: usize, active: usize) -> TabStrip {
-    TAB_SCROLL.with_borrow_mut(|s| s.resolve(cw, n, active, sc(96), TabMetrics::current()))
+    let strip_w = (cw - caption_buttons_w(cw)).max(0);
+    TAB_SCROLL.with_borrow_mut(|s| s.resolve(strip_w, n, active, sc(96), TabMetrics::current()))
 }
 
 pub(crate) fn scroll_tabs(delta: i32, cw: i32, n: usize, active: usize) -> bool {
-    TAB_SCROLL.with_borrow_mut(|s| s.scroll(delta, cw, n, active, sc(96), TabMetrics::current()))
+    let strip_w = (cw - caption_buttons_w(cw)).max(0);
+    TAB_SCROLL.with_borrow_mut(|s| s.scroll(delta, strip_w, n, active, sc(96), TabMetrics::current()))
 }
 
 pub(crate) fn wheel_tabs(delta: i32, horizontal: bool, cw: i32, n: usize, active: usize) -> bool {
-    TAB_SCROLL.with_borrow_mut(|s| s.wheel(delta, horizontal, cw, n, active, sc(96), TabMetrics::current()))
+    let strip_w = (cw - caption_buttons_w(cw)).max(0);
+    TAB_SCROLL.with_borrow_mut(|s| s.wheel(delta, horizontal, strip_w, n, active, sc(96), TabMetrics::current()))
 }
 
 /// Ensures the active tab is scrolled into view on the next paint.

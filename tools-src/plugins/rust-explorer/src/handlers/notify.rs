@@ -247,7 +247,7 @@ pub(crate) unsafe fn on_notify(h: HWND, lp: LPARAM) -> LRESULT {
 
 /// The menu for row `i` (-1: none) of a folder window, opened at `at` (screen): a drive's own menu, the item menu of the
 /// selection, or the background menu. A right click and the keyboard (#670) both open it.
-unsafe fn list_menu(h: HWND, i: isize, at: POINT) {
+pub(crate) unsafe fn list_menu(h: HWND, i: isize, at: POINT) {
     if showing_drives() {
         if let Some(drive) = drive_at(i) {
             let menu = CreatePopupMenu();

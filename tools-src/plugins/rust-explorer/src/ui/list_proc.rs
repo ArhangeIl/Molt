@@ -67,6 +67,9 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
             // the folder menu. Grouped headings span the full width (covering the native chevron); item rows keep the right margin.
             let mut pt = POINT { x: lp as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 };
             ScreenToClient(h, &mut pt);
+            if drive_tiles::on(h) && (drive_tiles::drive_at(pt).is_some() || drive_tiles::freq_at(pt).is_some()) {
+                return HTCLIENT as isize;
+            }
             let mut cr: RECT = std::mem::zeroed();
             GetClientRect(h, &mut cr);
             if custom_rows(h) {
@@ -106,6 +109,56 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
         return BRUSH.get();
     }
     if matches!(m, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK) && checks::press(h, POINT { x: lp as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 }) { return 0; }
+    if matches!(m, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_MBUTTONDOWN | WM_RBUTTONDOWN | WM_RBUTTONUP) && drive_tiles::on(h) {
+        let pt = POINT { x: (lp & 0xFFFF) as i16 as i32, y: ((lp >> 16) & 0xFFFF) as i16 as i32 };
+        if let Some((idx, root)) = drive_tiles::drive_at(pt) {
+            let set_sel = |i: usize, on: bool| {
+                let mut lvi = LVITEMW { stateMask: LVIS_SELECTED, state: if on { LVIS_SELECTED } else { 0 }, ..std::mem::zeroed() };
+                SendMessageW(h, LVM_SETITEMSTATE, i, &mut lvi as *mut _ as isize);
+            };
+            match m {
+                WM_LBUTTONDOWN => {
+                    SetFocus(h);
+                    let ctrl = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x11) < 0;
+                    if !ctrl {
+                        let count = SendMessageW(h, LVM_GETITEMCOUNT, 0, 0).max(0) as usize;
+                        for j in 0..count {
+                            if j != idx { set_sel(j, false); }
+                        }
+                    }
+                    let cur = SendMessageW(h, LVM_GETITEMSTATE, idx, LVIS_SELECTED as isize) != 0;
+                    set_sel(idx, if ctrl { !cur } else { true });
+                    InvalidateRect(h, ptr::null(), 0);
+                }
+                WM_LBUTTONDBLCLK => { crate::go(GetParent(h), PathBuf::from(root)); }
+                WM_MBUTTONDOWN => { crate::tab_open(PathBuf::from(root)); }
+                WM_RBUTTONDOWN => {
+                    SetFocus(h);
+                    let cur = SendMessageW(h, LVM_GETITEMSTATE, idx, LVIS_SELECTED as isize) != 0;
+                    if !cur {
+                        let count = SendMessageW(h, LVM_GETITEMCOUNT, 0, 0).max(0) as usize;
+                        for j in 0..count {
+                            if j != idx { set_sel(j, false); }
+                        }
+                        set_sel(idx, true);
+                        InvalidateRect(h, ptr::null(), 0);
+                    }
+                }
+                WM_RBUTTONUP => {
+                    let mut at = pt;
+                    windows_sys::Win32::Graphics::Gdi::ClientToScreen(h, &mut at);
+                    crate::list_menu(GetParent(h), idx as isize, at);
+                }
+                _ => {}
+            }
+            return 0;
+        }
+        if let Some((_, path)) = drive_tiles::freq_at(pt) {
+            if m == WM_LBUTTONDOWN { crate::go(GetParent(h), path); }
+            else if m == WM_MBUTTONDOWN { crate::tab_open(path); }
+            return 0;
+        }
+    }
     if m == WM_LBUTTONDOWN || m == WM_LBUTTONDBLCLK || m == WM_LBUTTONUP {
         // grouped icon view: a date heading (chevron, name or the rest of its band) folds its group on one click
         let (x, y) = ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32);
@@ -145,6 +198,10 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
         let mut ht: LVHITTESTINFO = std::mem::zeroed();
         let (mx, my) = ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32);
         let pt = POINT { x: mx, y: my };
+        if drive_tiles::on(h) && drive_tiles::update_hot(h, pt) {
+            let mut tme = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
+            TrackMouseEvent(&mut tme);
+        }
         ht.pt = pt;
         let mut i = SendMessageW(h, LVM_HITTEST, 0, &mut ht as *mut _ as isize);
         if custom_rows(h) {
@@ -171,6 +228,7 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
             TrackMouseEvent(&mut tme);
         }
     } else if m == WM_MOUSELEAVE {
+        drive_tiles::clear_hot(h);
         redraw_row(h, ROWHOT.replace(-1));
         let old_hb = HDRHOT.replace(-1);
         if old_hb != -1 { invalidate_heading(h, old_hb); }
@@ -196,11 +254,6 @@ pub(crate) unsafe extern "system" fn list_sub(h: HWND, m: u32, wp: WPARAM, lp: L
                 CDDS_ITEMPREPAINT => {
                     let (dc, r, i) = (nm.hdc, nm.rc, nm.dwItemSpec);
                     fill_rect_solid(dc, &r, pal().bg);
-                    let mut client = RECT::default();
-                    GetClientRect(h, &mut client);
-                    if r.right < client.right && r.right > r.left {
-                        fill(dc, rc(r.right - 1, r.top + sc(8), r.right, r.bottom - sc(8)), pal().line, 0);
-                    }
                     let mut buf = [0u16; 128];
                     let mut it: HDITEMW = std::mem::zeroed();
                     it.mask = HDI_TEXT;

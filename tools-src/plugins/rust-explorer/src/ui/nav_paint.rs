@@ -42,7 +42,6 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
     NAV.with_borrow(|n| {
         let here = n.iter().enumerate().filter(|(_, it)| !it.path.as_os_str().is_empty() && is_inside(&cur, &it.path.to_string_lossy().to_lowercase())).max_by_key(|(_, it)| (it.path.as_os_str().len(), it.glyph != FAVORITE_GLYPH)).map(|(i, _)| i);
         for (i, it, y) in pane_rows(n, cr.bottom, NAVSCROLL.get()) {
-            if this_pc(&it.path) { fill(dc, rc(sc(12), y, cr.right - sc(12), y + 1), pal().line, 0); }
             if it.path.as_os_str().is_empty() {
                 paint_heading(dc, it, i, y, right, hot, pin_hot, f_head, f_glyph);
                 continue;
@@ -65,12 +64,15 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
                 let cr_ch = nav_tree::chevron_rect(r.left, y, y + hgt, it.depth);
                 text(dc, ch, cr_ch, mix(pal().dim, pal().text, th), DT_CENTER);
             }
-            // a drive shows its own coloured icon, as in Explorer; other rows theirs when that is switched on, else a glyph
-            let own = DRIVES.with_borrow(|d| d.iter().find(|d| Path::new(&d.root) == it.path).map(drive_icon))
-                .or_else(|| device_icon(&it.path).filter(|&i| i >= 0));
-            let icon = own.unwrap_or_else(|| if is_fav { -1 } else { nav_icons::icon(&it.path) });
+            // Drives and folders use Molt's flat palette icons when colored icons are active; otherwise sidebar uses monochrome glyphs.
+            let drive_meta = DRIVES.with_borrow(|d| d.iter().find(|d| Path::new(&d.root) == it.path).map(|d| (d.icon, d.cap)));
+            let dev_icon = if drive_meta.is_some() { None } else { device_icon(&it.path).filter(|&i| i >= 0) };
+            let icon = dev_icon.unwrap_or_else(|| if is_fav || drive_meta.is_some() { -1 } else { nav_icons::icon(&it.path) });
             let himl = if icon >= 0 { small_icons() } else { 0 };
-            if himl != 0 {
+            if let Some((dkind, dcap)) = drive_meta {
+                let ipx = sc(16);
+                draw_flat_drive(dc, line.left + sc(25) - ipx / 2, (line.top + line.bottom - ipx) / 2, ipx, dkind, dcap);
+            } else if himl != 0 {
                 let (mut iw, mut ih) = (0, 0);
                 ImageList_GetIconSize(himl as _, &mut iw, &mut ih);
                 ImageList_Draw(himl as _, icon, dc, line.left + sc(25) - iw / 2, (line.top + line.bottom - ih) / 2, ILD_TRANSPARENT);
@@ -81,7 +83,7 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
             }
             SelectObject(dc, f_txt);
             let mut end = r.right - sc(8);
-            if own.is_none() && icon >= 0 && is_pin(i) {
+            if drive_meta.is_none() && dev_icon.is_none() && icon >= 0 && is_pin(i) {
                 // its icon no longer says that it is pinned: a small pin at the end does, as in Explorer
                 SelectObject(dc, f_pin);
                 text(dc, "\u{E840}", rc(end - sc(16), line.top, end, line.bottom), pal().dim, DT_CENTER);
@@ -89,12 +91,22 @@ pub(crate) unsafe fn paint_nav(hwnd: HWND) {
                 end -= sc(18);
             }
             if let Some(c) = label.filter(|_| !is_fav) { spot(dc, end - sc(8), (line.top + line.bottom) / 2, c); end -= sc(18); }
-            text(dc, &it.title, rc(line.left + sc(48), line.top, end, line.bottom), mix(pal().dim, pal().text, ta.max(th)), DT_LEFT);
-            if let Some(drive) = it.cap {
-                let bar = rc(line.left + sc(48), y + sc(spacing.nav_bar), r.right - sc(14), y + sc(spacing.nav_bar + 4));
-                usage_bar(dc, bar, pal().bg, drive);
+            let mut free_badge: Option<String> = None;
+            if let Some((free, _)) = it.cap.filter(|_| th > 0.05) {
+                let txt = size_text(free);
                 SelectObject(dc, f_small);
-                text(dc, &free_text(drive), rc(bar.left, bar.bottom + sc(1), r.right - sc(8), y + hgt - sc(2)), pal().dim, DT_LEFT);
+                let w = label_width(dc, &txt) + sc(6);
+                if end - w > line.left + sc(90) {
+                    free_badge = Some(txt);
+                    end -= w;
+                }
+                SelectObject(dc, f_txt);
+            }
+            text(dc, &it.title, rc(line.left + sc(48), line.top, end, line.bottom), mix(pal().dim, pal().text, ta.max(th)), DT_LEFT);
+            if let Some(txt) = free_badge {
+                SelectObject(dc, f_small);
+                text(dc, &txt, rc(end, line.top, r.right - sc(8), line.bottom), pal().dim, DT_RIGHT);
+                SelectObject(dc, f_txt);
             }
             if let Some(ref sec) = drag_sec {
                 if sec.contains(&i) && gap == Some(i - sec.start) { gap_line(dc, y); }

@@ -10,7 +10,7 @@ use super::*;
 pub(super) use keys::{allow_close_tab_globally, allow_fullscreen_key, handle_list_key, swallow_new_window_repeat};
 pub(crate) use look::{look, look_at_row, look_soon, retry_look};
 pub(super) use look::ask_picture;
-pub(super) use notify::{keyboard_menu, on_notify, under_selected};
+pub(crate) use notify::{keyboard_menu, list_menu, on_notify, under_selected};
 
 thread_local! { static TYPED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) }; } // the last letter of a name typed in the list
 
@@ -77,7 +77,7 @@ pub(super) unsafe fn on_create(h: HWND) -> LRESULT {
             col(list, 1, t!("Дата изменения", "Date modified", ar: "تاريخ التعديل", ja: "更新日時", pt: "Data de modificação", zh: "修改日期", es: "Fecha de modificación", de: "Änderungsdatum", fr: "Date de modification", tr: "Değiştirilme tarihi", tw: "修改日期", uk: "Дата змінення", pl: "Data modyfikacji"), ui::sc(160));
             col(list, 2, t!("Тип", "Type", ar: "النوع", ja: "種類", pt: "Tipo", zh: "类型", es: "Tipo", de: "Typ", tr: "Tür", tw: "類型", ko: "유형", uk: "Тип", pl: "Typ"), ui::sc(140));
             col(list, 3, t!("Размер", "Size", ar: "الحجم", ja: "サイズ", pt: "Tamanho", zh: "大小", es: "Tamaño", de: "Größe", fr: "Taille", tr: "Boyut", tw: "大小", ko: "크기", uk: "Розмір", pl: "Rozmiar"), ui::sc(96));
-            col(list, 4, crate::availability::label(), ui::sc(160));
+            col(list, 4, crate::availability::header(!crate::availability::show_col()), if crate::availability::show_col() { ui::sc(160) } else { 0 });
             ui::style_browser_list(list, edit);
             if single_click() { put(list, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_ONECLICKACTIVATE as usize, LVS_EX_ONECLICKACTIVATE as isize); }
             preview::attach(list);

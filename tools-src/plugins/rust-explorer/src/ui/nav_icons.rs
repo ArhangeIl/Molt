@@ -165,43 +165,31 @@ fn fallback_tab_glyph(td: &Path) -> &'static str {
 /// Draws the folder/drive/special-place icon and optional colour label dot inside a tab,
 /// shifting `text_r.left` right of them when the tab is wide enough.
 pub(crate) unsafe fn draw_tab_icon(
-    dc: HDC, hwnd: HWND, td: &Path, t: RECT, close: RECT, color: Option<u32>,
+    dc: HDC, _hwnd: HWND, td: &Path, t: RECT, close: RECT, color: Option<u32>,
     ta: f32, f_small: HFONT, text_r: &mut RECT, has_spot: bool,
 ) {
-    let himl = small_icons();
-    let (mut iw, mut ih) = (0, 0);
-    if himl != 0 { ImageList_GetIconSize(himl as _, &mut iw, &mut ih); }
+    let px = sc(16);
     let end = if close.right > close.left { close.left } else { t.right };
-    if himl != 0 {
-        if let Some((ix, spot_x, text_left)) = tab_icon_slots(t.left, end, iw, has_spot) {
-            thread_local! {
-                static FALLBACK_FOLDER_ICON: Cell<i32> = const { Cell::new(-2) };
-                static FALLBACK_PC_ICON: Cell<i32> = const { Cell::new(-2) };
-            }
-            let own = DRIVES.with_borrow(|d| d.iter().find(|d| Path::new(&d.root) == td).map(drive_icon));
-            let sys_icon = own.unwrap_or_else(|| {
-                let cached = tab_icon(td, hwnd);
-                if cached >= 0 { cached }
-                else if this_pc(td) {
-                    let v = FALLBACK_PC_ICON.get();
-                    if v != -2 { v } else { let idx = stock_icon(SIID_DESKTOPPC); FALLBACK_PC_ICON.set(idx); idx }
-                } else if crate::is_home(td) || crate::is_network(td) || td.as_os_str() == RECENT || crate::sh::is_portable(&td.to_path_buf()) {
-                    -1
-                } else {
-                    let v = FALLBACK_FOLDER_ICON.get();
-                    if v != -2 { v } else { let idx = stock_icon(SIID_FOLDER); FALLBACK_FOLDER_ICON.set(idx); idx }
-                }
-            });
-            if sys_icon >= 0 {
-                ImageList_Draw(himl as _, sys_icon, dc, ix, (t.top + t.bottom - ih) / 2, ILD_TRANSPARENT);
-            } else {
-                SelectObject(dc, f_small);
-                text(dc, fallback_tab_glyph(td), rc(ix, t.top, ix + iw, t.bottom), mix(pal().dim, pal().accent, ta), DT_CENTER);
-            }
-            if let (Some(sx), Some(c)) = (spot_x, color) { spot(dc, sx, (t.top + t.bottom) / 2, c); }
-            text_r.left = text_left;
-            return;
+    if let Some((ix, spot_x, text_left)) = tab_icon_slots(t.left, end, px, has_spot) {
+        let iy = (t.top + t.bottom - px) / 2;
+        let drive_meta = DRIVES.with_borrow(|d| d.iter().find(|d| Path::new(&d.root) == td).map(|d| (d.icon, d.cap)));
+        if let Some((dkind, dcap)) = drive_meta {
+            draw_flat_drive(dc, ix, iy, px, dkind, dcap);
+        } else if this_pc(td) {
+            SelectObject(dc, f_small);
+            text(dc, "\u{E7F4}", rc(ix, t.top, ix + px, t.bottom), mix(pal().dim, pal().accent, ta), DT_CENTER);
+        } else if crate::is_home(td) || crate::is_network(td) || td.as_os_str() == RECENT || crate::sh::is_portable(&td.to_path_buf()) {
+            SelectObject(dc, f_small);
+            text(dc, fallback_tab_glyph(td), rc(ix, t.top, ix + px, t.bottom), mix(pal().dim, pal().accent, ta), DT_CENTER);
+        } else if crate::is_bin(td) {
+            SelectObject(dc, f_small);
+            text(dc, "\u{E74D}", rc(ix, t.top, ix + px, t.bottom), mix(pal().dim, pal().accent, ta), DT_CENTER);
+        } else {
+            draw_flat_folder(dc, ix, iy, px, color, false);
         }
+        if let (Some(sx), Some(c)) = (spot_x, color) { spot(dc, sx, (t.top + t.bottom) / 2, c); }
+        text_r.left = text_left;
+        return;
     }
     if has_spot { if let Some(c) = color { spot(dc, t.left + sc(16), (t.top + t.bottom) / 2, c); } }
 }

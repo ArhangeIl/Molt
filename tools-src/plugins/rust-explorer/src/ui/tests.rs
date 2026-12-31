@@ -1111,11 +1111,12 @@ mod tab_overflow_tests {
         for dpi in [96, 120, 144, 192] {
             set_dpi(dpi);
             reset_tab_scroll();
-            for (width_dip, n) in [(790, 1), (790, 5), (790, 15), (1200, 1), (1200, 10), (150, 1), (150, 2)] {
+            for (width_dip, n) in [(790, 1), (790, 5), (790, 11), (930, 15), (1200, 1), (1200, 10), (320, 1), (320, 2)] {
                 let cw = sc(width_dip);
+                let strip_w = (cw - caption_buttons_w(cw)).max(0);
                 set_tabs(n, 0);
                 let l = layout(cw, n);
-                let tw = ((cw - sc(12) * 2 - sc(36)) / n as i32 - sc(4)).clamp(sc(44), sc(220));
+                let tw = ((strip_w - sc(12) * 2 - sc(36)) / n as i32 - sc(4)).clamp(sc(44), sc(220));
                 assert_eq!((l.tab_first, l.tab_visible), (0, n), "dpi={dpi} w={width_dip} n={n}");
                 assert_eq!((l.tabs_prev.right, l.tabs_next.right), (0, 0));
                 assert!(!l.can_prev() && !l.can_next());
@@ -1125,7 +1126,8 @@ mod tab_overflow_tests {
                 }
                 let px = l.tabs[n - 1].right + sc(4);
                 assert_eq!((l.plus.left, l.plus.right), (px, px + sc(26)));
-                assert!(l.plus.right <= cw - sc(12));
+                assert!(l.plus.right <= strip_w - sc(12));
+                assert!(l.plus.right < l.win_min.left);
             }
         }
         set_tabs(0, 0);
@@ -1150,7 +1152,9 @@ mod tab_overflow_tests {
                             assert_eq!(l.plus.right, 0);
                             continue;
                         }
-                        assert!(l.plus.left >= 0 && l.plus.right > l.plus.left && l.plus.right <= cw, "dpi={dpi} cw={cw} n={n}");
+                        let strip_w = (cw - caption_buttons_w(cw)).max(0);
+                        assert!(l.plus.left >= 0 && l.plus.right > l.plus.left && l.plus.right <= strip_w, "dpi={dpi} cw={cw} n={n}");
+                        assert!(l.plus.right <= l.win_min.left);
                         assert_eq!(hit(&l, (l.plus.left + l.plus.right) / 2, (l.plus.top + l.plus.bottom) / 2), PLUS);
                         let mut parts: Vec<RECT> = Vec::new();
                         if l.tabs_prev.right > l.tabs_prev.left {

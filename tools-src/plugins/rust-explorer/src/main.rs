@@ -187,7 +187,7 @@ fn main() {
             let saved = saved_place();
             let p = saved.map_or_else(|| winrust_common::place::centered(ui::sc(1000), ui::sc(660)), |(_, _, p)| p);
             let win = CreateWindowExW(0, cls.as_ptr(), ptr::null(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, p.x, p.y, p.w, p.h, 0 as _, 0 as _, inst, ptr::null());
-            winrust_common::icons::apply_explorer(win);
+            SetWindowPos(win, ptr::null_mut(), 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             ui::show_painted(win, || match saved {
                 // the same API that saved it: rcNormalPosition is in work-area coordinates, which CreateWindow does not use
                 Some((max, r, _)) => {

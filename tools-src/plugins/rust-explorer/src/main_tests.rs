@@ -24,7 +24,7 @@ mod tests {
             (PathBuf::from("D:\\Media"), Some("clip.mp4".into()))
         );
         assert_eq!(
-            parse(&["/e,/select,D:\\Projects\\WinRust\\"]),
+            parse(&["/e,/select,D:\\Projects\\Molt\\"]),
             (PathBuf::from("D:\\Projects"), Some("Molt".into()))
         );
         assert_eq!(
@@ -36,7 +36,7 @@ mod tests {
             (PathBuf::from("C:\\Program Files\\My App"), Some("app.exe".into()))
         );
         assert_eq!(
-            parse(&["--select", "D:\\Projects\\WinRust\\"]),
+            parse(&["--select", "D:\\Projects\\Molt\\"]),
             (PathBuf::from("D:\\Projects"), Some("Molt".into()))
         );
         assert_eq!(parse(&["--select", "C:\\"]), (PathBuf::from("C:\\"), None));
@@ -63,7 +63,7 @@ mod tests {
     fn new_window_keeps_the_default_folder_and_file_selection() {
         use std::path::PathBuf;
         let parse = |args: &[&str]| super::parse_start_target(args.iter().map(|a| (*a).to_string()));
-        assert_eq!(parse(&["--new-window"]), (PathBuf::from(r"C:\"), None));
+        assert_eq!(parse(&["--new-window"]), (PathBuf::from(THIS_PC), None));
         assert_eq!(parse(&[r"D:\my folder", "--new-window"]), (PathBuf::from(r"D:\my folder"), None));
         assert_eq!(parse(&["--select", "Cargo.toml", "--new-window"]),
             (PathBuf::new(), Some("Cargo.toml".into())));

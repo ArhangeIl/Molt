@@ -239,10 +239,11 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
     }
     // Programs that leave their windows to a helper further down: `…\Steam.exe` to `…\bin\steamwebhelper.exe`,
     // `…\Name.Launcher.exe` to `…\v1.2\Name.Client.exe`.
+    // Molt's own bundled tools (`tools\molt-*.exe`) are standalone apps with their own icons.
     apps.iter().position(|a| {
         split(a.1).is_some_and(|(d, n)| {
             let own = own_name(&n);
-            own.len() > 2 && name.starts_with(own) && dir.len() > d.len() && dir.starts_with(&d)
+            n != "molt.exe" && own.len() > 2 && name.starts_with(own) && dir.len() > d.len() && dir.starts_with(&d)
         })
     })
 }
@@ -775,5 +776,7 @@ mod tests {
         assert_eq!(match_app("", r"C:\L\Discord\app-1.0\Tool.exe", &apps), None);
         assert_eq!(match_app("Unknown", r"C:\L\tool.exe", &apps), None);
         assert_eq!(match_app("", "", &[("a", "")]), None);
+        let molt = [(r"C:\Molt\molt.exe", r"C:\Molt\molt.exe")];
+        assert_eq!(match_app("", r"C:\Molt\tools\molt-explorer.exe", &molt), None);
     }
 }

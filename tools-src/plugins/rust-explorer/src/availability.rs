@@ -91,6 +91,41 @@ pub(crate) fn header(drives: bool) -> &'static str {
     if drives { "" } else { label() }
 }
 
+const COL_FILE: &str = "avail-col";
+static SHOW_COL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static SHOW_COL_INIT: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+
+fn col_marker() -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("rust-explorer").join(COL_FILE)
+}
+
+/// Whether the cloud "Availability status" column is shown in Details view (hidden by default).
+pub(crate) fn show_col() -> bool {
+    SHOW_COL_INIT.get_or_init(|| SHOW_COL.store(col_marker().exists(), std::sync::atomic::Ordering::Relaxed));
+    SHOW_COL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub(crate) fn toggle_col(h: windows_sys::Win32::Foundation::HWND) {
+    let next = !show_col();
+    SHOW_COL.store(next, std::sync::atomic::Ordering::Relaxed);
+    let p = col_marker();
+    if next {
+        if let Some(d) = p.parent() { let _ = fs::create_dir_all(d); }
+        let _ = fs::write(p, "1");
+    } else {
+        let _ = fs::remove_file(p);
+    }
+    crate::ST.with_borrow(|st| {
+        let list = st.main_list;
+        if !list.is_null() {
+            let drives = crate::this_pc(&st.dir) && !crate::ui::searching();
+            crate::ui::drive_columns(list, drives);
+            unsafe { crate::ui::measure_columns(list, false); }
+        }
+    });
+    unsafe { windows_sys::Win32::Graphics::Gdi::InvalidateRect(h, std::ptr::null(), 0); }
+}
+
 /// The cell text, worded as Windows Explorer words it (propsys.dll.mui, "Availability status").
 pub(crate) fn text(st: u8) -> &'static str {
     match st {

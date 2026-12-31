@@ -44,12 +44,11 @@ fn drive_item(d: &Drive) -> NavItem {
     }
 }
 
-/// Paints a section heading: hover/drop tint, the hairline above it (not above the first), its title and fold chevron.
+/// Paints a section heading: hover/drop tint, its title and fold chevron (no horizontal divider lines).
 pub(crate) unsafe fn paint_heading(dc: HDC, it: &NavItem, i: usize, y: i32, right: i32, hot: i32, pin_hot: bool, f_head: HFONT, f_glyph: HFONT) {
     let drop = pin_hot && i == 0; // the Quick access heading is the drop target for pinning
     let hud = hot == i as i32;
     if drop || hud { fill(dc, rc(sc(8), y, right, y + sc(compact::cur().nav_head)), pal().hover, sc(8)); }
-    if i > 0 { fill(dc, rc(sc(16), y, right - sc(8), y + sc(1).max(1)), pal().line, 0); } // hairline above each section but the first
     let ink = if drop { pal().accent } else if hud { pal().text } else { pal().dim };
     SelectObject(dc, f_head);
     text(dc, &it.title.to_uppercase(), rc(sc(18), y + sc(6), right - sc(22), y + sc(compact::cur().nav_head)), ink, DT_LEFT);

@@ -170,14 +170,6 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             if !hdr.is_null() { GetClientRect(hdr, &mut hr); top = hr.bottom; }
             let n = SendMessageW(list, LVM_GETITEMCOUNT, 0, 0);
             clear_below_rows(list, dc, cr, n);
-            // The Explorer list theme draws column lines in the body, but the rows painted above cover them. Draw the
-            // dividers over the whole body so they pass over the rows too, aligned with the header separators.
-            let cw = get_metrics().1;
-            let mut x = 0;
-            for w in cw {
-                x += w;
-                if x > 1 && x < cr.right { fill(dc, rc(x - 1, top, x, cr.bottom), pal().line, 0); }
-            }
             if n == 0 {
                 // an empty folder says so instead of showing a blank list
                 let (f_big, f_txt) = (kept_font(40, 400, winrust_common::style::icon_face()) as HFONT, kept_font(14, 400, ui_face()) as HFONT);
@@ -256,9 +248,21 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             let (_, cw, himl, iw, ih) = get_metrics();
             let x = [r.left, r.left + cw[0], r.left + cw[0] + cw[1], r.left + cw[0] + cw[1] + cw[2], r.left + cw[0] + cw[1] + cw[2] + cw[3]];
             let seen = |r: RECT| RectVisible(dc, &r) != 0; // a dragged divider repaints only what is right of it
-            let icon_seen = icon >= 0 && seen(rc(0, r.top, x[0] + icon_x() + iw, r.bottom));
-            if icon_seen && clip == clipcue::CUT { draw_dimmed(himl, icon, dc, x[0] + icon_x(), (pill.top + pill.bottom - ih) / 2, iw, ih); } // a cut file waits half-faded, like in Explorer
-            else if icon_seen { ImageList_Draw(himl as _, icon, dc, x[0] + icon_x(), (pill.top + pill.bottom - ih) / 2, ILD_TRANSPARENT); }
+            let icon_seen = seen(rc(0, r.top, x[0] + icon_x() + iw, r.bottom));
+            let drive_meta = if drives { DRIVES.with_borrow(|d| d.iter().find(|d| d.root.eq_ignore_ascii_case(&name)).map(|d| (d.icon, d.cap))) } else { None };
+            let custom_folder = !drives && is_dir && !crate::desk_arrow::is_shortcut_name(&name);
+            let row_col = if custom_folder { ST.with_borrow(|st| labels::color(&crate::exact::row_path(&st.dir, &name))) } else { None };
+            if icon_seen {
+                let (ix, iy, ipx) = (x[0] + icon_x(), (pill.top + pill.bottom - ih) / 2, iw.min(ih));
+                if let Some((dkind, dcap)) = drive_meta {
+                    draw_flat_drive(dc, ix, iy, ipx, dkind, dcap);
+                } else if custom_folder {
+                    draw_flat_folder(dc, ix, iy, ipx, row_col, clip == clipcue::CUT);
+                } else if icon >= 0 {
+                    if clip == clipcue::CUT { draw_dimmed(himl, icon, dc, ix, iy, iw, ih); }
+                    else { ImageList_Draw(himl as _, icon, dc, ix, iy, ILD_TRANSPARENT); }
+                }
+            }
             let (f_name, f_det) = list_fonts();
             SetBkMode(dc, TRANSPARENT as i32);
             let of = SelectObject(dc, f_name as HFONT);
@@ -288,7 +292,7 @@ pub unsafe fn list_draw(lp: LPARAM) -> LRESULT {
             if cw[3] > 0 {
                 let value = if drives { Some(drive_text(&name, 3)) } else if size != SIZE_UNKNOWN {
                     Some(size_text(size))
-                } else if is_dir { smart::preview(&name) } else { None };
+                } else if is_dir { smart::preview(&name).or_else(|| Some("\u{2014}".into())) } else { None };
                 if let Some(value) = value { text(dc, &value, size_cell(RECT { right: x[4].min(pill.right), ..pill }, cw[3]), dim, DT_RIGHT); }
             }
             if cw[4] > 0 {

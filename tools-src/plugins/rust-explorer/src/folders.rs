@@ -240,7 +240,7 @@ fn resolve_with_bag(v: &[Folder], idx: &HashMap<String, usize>, dir: &Path, usua
     let everywhere = idx.get(EVERYWHERE).filter(|_| !pc).map(|&i| &v[i]);
     let default_sort = everywhere.and_then(|f| f.sort).or_else(|| bag.and_then(|b| b.sort)).unwrap_or(if is_downloads(dir) { (1, false) } else { (0, true) });
     let own = idx.get(&norm(&dir.to_string_lossy())).map(|&i| &v[i]);
-    let default_v = if pc { (false, usual.1) } else { everywhere.and_then(|f| f.view).map_or(usual, |v| sized(v, usual.1)) };
+    let default_v = if pc { (true, 96) } else { everywhere.and_then(|f| f.view).map_or(usual, |v| sized(v, usual.1)) };
     let view = own.and_then(|f| f.view).or_else(|| if pc { None } else { bag.and_then(|b| b.view) }).or_else(|| if pc { None } else { view_above(dir, |key| idx.get(key).and_then(|&i| v[i].view)) });
     (own.and_then(|f| f.sort).unwrap_or(default_sort), view.map_or(default_v, |v| sized(v, default_v.1)))
 }
@@ -293,6 +293,44 @@ pub(super) fn visited(dir: &Path) {
     listing::pictures::visited(key, |name| c.index.get(name).map_or(0.0, |&i| c.v[i].score_on(day)));
     drop(c);
     schedule_flush();
+}
+
+/// Top frequently visited folders (excluding drive roots) for the This PC overview, supplemented with common user folders.
+pub(crate) fn frequent(limit: usize) -> Vec<PathBuf> {
+    let day = today();
+    let mut scored: Vec<(f32, PathBuf)> = {
+        let c = synced();
+        c.v.iter()
+            .filter(|f| f.path != EVERYWHERE && !no_folder(Path::new(&f.path)))
+            .filter_map(|f| {
+                let p = PathBuf::from(&f.path);
+                let non_root = p.parent().is_some();
+                (non_root && p.is_dir()).then(|| (f.score_on(day), p))
+            })
+            .collect()
+    };
+    scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut out: Vec<PathBuf> = Vec::with_capacity(limit);
+    let mut push_unique = |p: PathBuf| {
+        if out.len() < limit && p.is_dir() && !out.iter().any(|e| pins::same_path(e, &p)) {
+            out.push(p);
+        }
+    };
+    for (_, p) in scored {
+        push_unique(p);
+    }
+    for folder_id in [
+        windows::Win32::UI::Shell::FOLDERID_Desktop,
+        windows::Win32::UI::Shell::FOLDERID_Downloads,
+        windows::Win32::UI::Shell::FOLDERID_Documents,
+        windows::Win32::UI::Shell::FOLDERID_Pictures,
+        windows::Win32::UI::Shell::FOLDERID_Music,
+    ] {
+        if let Some(p) = crate::sh::known_dir(&folder_id) {
+            push_unique(p);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -400,7 +438,7 @@ mod tests {
         let idx: HashMap<String, usize> = v.iter().enumerate().map(|(i, f)| (norm(&f.path), i)).collect();
         assert_eq!(resolve(&v, &idx, Path::new(r"C:\unseen"), (false, 96)).1, (true, 256));
         assert_eq!(resolve(&v, &idx, Path::new(r"C:\a"), (false, 96)).1, (true, 256));
-        assert_eq!(resolve(&v, &idx, Path::new(THIS_PC), (false, 96)).1, (false, 96), "This PC keeps details");
+        assert_eq!(resolve(&v, &idx, Path::new(THIS_PC), (false, 96)).1, (true, 96), "This PC defaults to drive tiles");
         entry(&mut v, r"C:\custom", 1).view = Some((false, 0));
         let idx: HashMap<String, usize> = v.iter().enumerate().map(|(i, f)| (norm(&f.path), i)).collect();
         assert_eq!(resolve(&v, &idx, Path::new(r"C:\custom"), (false, 96)).1, (false, 256), "per-folder view overrides global");
@@ -408,7 +446,7 @@ mod tests {
         assert_eq!(resolve(&v, &idx, Path::new(r"C:\unseen"), (true, 96)).1, (false, 96), "global details keeps usual icon size");
         only_view(&mut v, 1, (true, viewmode::LIST_SIZE));
         assert_eq!(resolve(&v, &idx, Path::new(r"C:\unseen"), (false, 96)).1, (true, viewmode::LIST_SIZE), "global list view applies everywhere");
-        assert_eq!(resolve(&v, &idx, Path::new(THIS_PC), (false, 96)).1, (false, 96), "This PC stays details even with global list view");
+        assert_eq!(resolve(&v, &idx, Path::new(THIS_PC), (false, 96)).1, (true, 96), "This PC stays drive tiles even with global list view");
         assert_eq!(parse(&format(&v)), v);
     }
 

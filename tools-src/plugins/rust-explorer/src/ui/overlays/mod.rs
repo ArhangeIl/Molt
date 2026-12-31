@@ -271,6 +271,31 @@ pub(crate) unsafe fn fade_cut_labels(list: HWND, dc: HDC, clip: RECT, items: &[u
     }
 }
 
+/// Replaces ComCtl32's stock yellow folder picture in icon/thumbnail/list view with Molt's flat folder icon.
+unsafe fn draw_flat_folders_for(list: HWND, dc: HDC, cr: RECT, clip: RECT, items: &[usize]) {
+    if items.is_empty() || !non_empty_rect(clip) { return; }
+    for &i in items {
+        let info = ST.with(|c| c.try_borrow().ok().and_then(|st| {
+            let r = st.rows.get(i)?;
+            if r.hdr || !r.dir || (this_pc(&st.dir) && !searching()) || r.thumb >= 0 || crate::desk_arrow::is_shortcut_name(&r.name) {
+                return None;
+            }
+            let path = crate::exact::row_path(&st.dir, &r.name);
+            let cut = crate::clipcue::any() && crate::clipcue::state(&path) == crate::clipcue::CUT;
+            Some((labels::color(&path), cut))
+        }));
+        let Some((col, cut)) = info else { continue };
+        let Some(r) = picture(list, i, cr) else { continue };
+        if !rects_intersect(r, clip) { continue; }
+        let px = (r.right - r.left).min(r.bottom - r.top);
+        if px <= 0 { continue; }
+        let sampled = GetPixel(dc, (r.left + 1).min(r.right - 1), (r.top + 1).min(r.bottom - 1));
+        let back = if sampled != CLR_INVALID { sampled & 0xFF_FFFF } else { listbg() };
+        fill_rect_solid(dc, &r, back);
+        draw_flat_folder(dc, r.left, r.top, px, col, cut);
+    }
+}
+
 /// Custom-draw handler for the ungrouped icon/thumbnail/list view: ignores layout/measurement notifications and
 /// active transitions, collects genuinely painted items, and paints overlays once on completed surface POSTPAINT.
 pub(crate) unsafe fn icon_list_draw(cd: &NMLVCUSTOMDRAW) -> LRESULT {
@@ -298,6 +323,9 @@ pub(crate) unsafe fn icon_list_draw(cd: &NMLVCUSTOMDRAW) -> LRESULT {
             let clip = clip_rect(cd.nmcd.hdc, cr);
             #[cfg(test)]
             record_test_overlay_pass(items.len());
+            if !desk() {
+                draw_flat_folders_for(list, cd.nmcd.hdc, cr, clip, &items);
+            }
             fade_cut_labels(list, cd.nmcd.hdc, clip, &items);
             draw_link_arrows_for(list, cd.nmcd.hdc, cr, clip, false, &items);
             if !desk() && type_badges::on() { type_badges::draw_for(list, cd.nmcd.hdc, cr, clip, &items); }

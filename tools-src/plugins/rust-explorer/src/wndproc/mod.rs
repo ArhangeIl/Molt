@@ -62,7 +62,6 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
                 rowicons::refresh_types();
                 thumbicons::clear_cache(); listing::pictures::clear_caches();
                 ui::restyle(h);
-                winrust_common::icons::apply_explorer(h);
             }
             return 0;
         }
@@ -71,6 +70,44 @@ pub(crate) unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARA
             return 0;
         }
         match m {
+            WM_NCCALCSIZE if wp != 0 && !desk() && (GetWindowLongW(h, GWL_STYLE) as u32 & WS_OVERLAPPEDWINDOW) != 0 => {
+                let params = &mut *(lp as *mut NCCALCSIZE_PARAMS);
+                let dpi = GetDpiForWindow(h).max(96);
+                let pad = windows_sys::Win32::UI::HiDpi::GetSystemMetricsForDpi(SM_CXPADDEDBORDER as i32, dpi);
+                let fx = windows_sys::Win32::UI::HiDpi::GetSystemMetricsForDpi(SM_CXSIZEFRAME as i32, dpi) + pad;
+                let fy = windows_sys::Win32::UI::HiDpi::GetSystemMetricsForDpi(SM_CYSIZEFRAME as i32, dpi) + pad;
+                params.rgrc[0].left += fx;
+                params.rgrc[0].right -= fx;
+                params.rgrc[0].bottom -= fy;
+                if IsZoomed(h) != 0 {
+                    params.rgrc[0].top += fy;
+                }
+                0
+            }
+            WM_NCHITTEST if !desk() => {
+                let res = DefWindowProcW(h, m, wp, lp);
+                if res != HTCLIENT as isize { return res; }
+                let mut wr: RECT = std::mem::zeroed();
+                GetWindowRect(h, &mut wr);
+                let (sx, sy) = ((lp & 0xFFFF) as i16 as i32, ((lp >> 16) & 0xFFFF) as i16 as i32);
+                if IsZoomed(h) == 0 {
+                    let edge = ui::sc(5);
+                    if sy < wr.top + edge {
+                        if sx < wr.left + edge * 2 { return HTTOPLEFT as isize; }
+                        if sx >= wr.right - edge * 2 { return HTTOPRIGHT as isize; }
+                        return HTTOP as isize;
+                    }
+                }
+                let chrome = ST.with(|c| c.try_borrow().map_or(ptr::null_mut(), |s| s.tab));
+                if !chrome.is_null() {
+                    let mut pt = POINT { x: sx, y: sy };
+                    ScreenToClient(chrome, &mut pt);
+                    if pt.y >= 0 && pt.y < ui::sc(38) && ui::chrome_empty_at(chrome, pt.x, pt.y) {
+                        return HTCAPTION as isize;
+                    }
+                }
+                res
+            }
             WM_CREATE => on_create(h),
             WM_DPICHANGED => {
                 let old = ui::sc(96) as u32;

@@ -77,10 +77,27 @@ pub unsafe fn paint_status(h: HWND) {
     });
     if let Some((n, sel, bytes, drives)) = snap {
         let selected = |s: usize| tf!("выбрано: {}", "{} selected", ar: "تم تحديد {}", ja: "{} 個選択", pt: "{} selecionado(s)", zh: "已选择 {} 项", es: "{} seleccionados", de: "{} ausgewählt", fr: "{} élément(s) sélectionné(s)", tr: "{} seçili", tw: "已選取 {} 個項目", uk: "вибрано: {}", pl: "zaznaczono: {}", s);
+        let count_txt = if drives {
+            match winrust_common::lang!() {
+                winrust_common::Lang::Ru => match (n % 10, n % 100) {
+                    (1, x) if x != 11 => format!("{n} диск"),
+                    (2..=4, x) if !(12..=14).contains(&x) => format!("{n} диска"),
+                    _ => format!("{n} дисков"),
+                },
+                winrust_common::Lang::Uk => match (n % 10, n % 100) {
+                    (1, x) if x != 11 => format!("{n} диск"),
+                    (2..=4, x) if !(12..=14).contains(&x) => format!("{n} диски"),
+                    _ => format!("{n} дисків"),
+                },
+                _ => format!("{n} drive{}", if n == 1 { "" } else { "s" }),
+            }
+        } else {
+            items_text(n)
+        };
         let left = match (sel, bytes) {
-            (0, _) => items_text(n),
-            (s, 0) => format!("{}  \u{00B7}  {}", items_text(n), selected(s)),
-            (s, b) => format!("{}  \u{00B7}  {}  \u{00B7}  {}", items_text(n), selected(s), size_text(b)),
+            (0, _) => count_txt,
+            (s, 0) => format!("{count_txt}  \u{00B7}  {}", selected(s)),
+            (s, b) => format!("{count_txt}  \u{00B7}  {}  \u{00B7}  {}", selected(s), size_text(b)),
         };
         let left = crate::jobs::status_text().unwrap_or(left); // a copy, packing or unpacking in progress
         let by = [

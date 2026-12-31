@@ -190,7 +190,8 @@ mod tests {
             set_dpi(dpi);
             for dir in [THIS_PC, r"C:\", r"C:\Users", r"D:\Pictures"] {
                 ST.with_borrow_mut(|s| s.dir = dir.into());
-                let (view, drive, line) = (sc(490), sc(compact::cur().nav_drive), sc(compact::cur().nav_row));
+                let (view, line) = (sc(490), sc(compact::cur().nav_row));
+                let drive = line;
                 assert_eq!(nav_h(&rows[14]), drive);
                 let (first, top) = docked_drives(&rows, view, 0).unwrap();
                 assert_eq!(first, 13);

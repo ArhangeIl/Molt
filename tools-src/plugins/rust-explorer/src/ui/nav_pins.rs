@@ -27,7 +27,7 @@ pub(crate) const NAV_DRIVE: i32 = 52; // a drive row also shows how full it is
 
 pub(crate) fn nav_h(it: &NavItem) -> i32 {
     let spacing = compact::cur();
-    sc(if it.path.as_os_str().is_empty() { spacing.nav_head } else if it.cap.is_some() { spacing.nav_drive } else { spacing.nav_row })
+    sc(if it.path.as_os_str().is_empty() { spacing.nav_head } else { spacing.nav_row })
 }
 
 thread_local! {
@@ -154,6 +154,10 @@ pub(crate) fn drag_gap(y: i32, range: std::ops::Range<usize>) -> usize {
         }
         gap
     })
+}
+
+pub(crate) fn localized_title(path: &Path) -> String {
+    KNOWN_FOLDERS.with(|cell| pins::title(path, cell.get_or_init(pins::known_folders)))
 }
 
 pub(crate) fn quick_rows() -> (Vec<NavItem>, usize) {

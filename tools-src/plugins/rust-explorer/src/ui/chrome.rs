@@ -43,6 +43,15 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
     match m {
         WM_PAINT => paint_chrome(h),
         WM_ERASEBKGND => return 1,
+        WM_NCHITTEST => {
+            let mut pt = POINT { x, y };
+            ScreenToClient(h, &mut pt);
+            let l = layout_now();
+            if pt.y >= 0 && pt.y < sc(38) && hit(&l, pt.x, pt.y) == NONE {
+                return HTTRANSPARENT as isize;
+            }
+            return DefWindowProcW(h, m, wp, lp);
+        }
         WM_SIZE => { hide_tip(h); place_edit(h); InvalidateRect(h, ptr::null(), 0); } // the pill and the tabs re-flow: repaint it all
         WM_TIMER if wp == 4 => { InvalidateRect(h, ptr::null(), 0); }
         WM_TIMER if wp == TIP_TIMER => { KillTimer(h, TIP_TIMER); show_tip(h, HOT.get()); }
@@ -127,6 +136,16 @@ pub unsafe extern "system" fn proc(h: HWND, m: u32, wp: WPARAM, lp: LPARAM) -> L
             }
             crate::edits::close_if_inactive();
             let left_click = matches!(m, WM_LBUTTONDOWN | WM_LBUTTONDBLCLK);
+            if left_click && matches!(k, WIN_MIN | WIN_MAX | WIN_CLOSE) {
+                let root = GetParent(h);
+                match k {
+                    WIN_MIN => { ShowWindow(root, SW_MINIMIZE); }
+                    WIN_MAX => { ShowWindow(root, if IsZoomed(root) != 0 { SW_RESTORE } else { SW_MAXIMIZE }); }
+                    WIN_CLOSE => { PostMessageW(root, WM_CLOSE, 0, 0); }
+                    _ => {}
+                }
+                return 0;
+            }
             if k == TABS_PREV || k == TABS_NEXT {
                 if left_click {
                     let (n, active) = ST.with(|c| c.try_borrow().map_or((1, 0), |s| (s.tabs.len(), s.active)));
