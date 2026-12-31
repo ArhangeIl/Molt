@@ -1,0 +1,6 @@
+/target/
+/tools-src/target/
+/dist/
+/out/
+*.pdb
+*.orig

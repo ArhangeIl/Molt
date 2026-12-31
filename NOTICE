@@ -1,0 +1,5 @@
+Molt is a derivative work licensed under the GNU General Public License v3.0 (GPL-3.0).
+
+Upstream attributions:
+- Shell, compositor, layout, and core UI derived from Smooth (https://github.com/fursonek/smooth), licensed under GPL-3.0-only.
+- Bundled system utilities (`tools-src/`) derived from WinRust (https://github.com/HuhDept/WinRust), licensed under MIT OR Apache-2.0.
