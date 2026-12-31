@@ -936,8 +936,21 @@ impl App {
         self.close(false);
         self.starts(&id);
         let profile = self.st.profile(&id).cloned();
+        let files_tool = (id == molt_core::tasks::EXPLORER)
+            .then(|| {
+                self.st
+                    .cfg
+                    .tools
+                    .chosen(Tool::Files)
+                    .filter(|p| std::path::Path::new(p).is_file())
+                    .map(str::to_owned)
+                    .or_else(|| util::bundled_tool("molt-explorer.exe"))
+            })
+            .flatten();
         util::thread("launch", move || {
-            if let Some(p) = profile {
+            if let Some(exe) = files_tool {
+                util::run(&exe, "", admin);
+            } else if let Some(p) = profile {
                 let (program, args) = p.start();
                 util::run(&program, &args, admin);
             } else {

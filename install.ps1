@@ -8,8 +8,8 @@ if (-not (Test-Path $Exe)) {
     throw "molt.exe not found. Run build.ps1 first or run install.ps1 from the release folder."
 }
 
-# Stop any running Molt or legacy Smooth instance cleanly
-foreach ($name in @("molt", "smooth")) {
+# Stop any running Molt, bundled tools, or legacy Smooth instances cleanly
+foreach ($name in @("molt", "smooth", "molt-explorer", "molt-taskmgr", "molt-settings", "molt-du", "molt-photoview", "molt-purge")) {
     Get-Process -Name $name -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 }
 Start-Sleep -Milliseconds 600

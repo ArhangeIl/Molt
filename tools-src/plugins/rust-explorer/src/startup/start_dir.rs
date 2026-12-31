@@ -131,7 +131,11 @@ fn title() -> &'static str {
 }
 
 fn default_c_label() -> &'static str {
-    t!("C:\\ (по умолчанию)", "C:\\ (default)", ja: "C:\\ (既定)", pt: "C:\\ (padrão)", zh: "C:\\（默认）", cs: "C:\\ (výchozí)", es: "C:\\ (predeterminado)", de: "C:\\ (Standard)", fr: "C:\\ (par défaut)", tr: "C:\\ (varsayılan)", tw: "C:\\（預設）", ko: "C:\\ (기본값)", uk: "C:\\ (за замовчуванням)", pl: "C:\\ (domyślnie)")
+    "C:\\"
+}
+
+fn this_pc_default_label() -> &'static str {
+    t!("Этот компьютер (по умолчанию)", "This PC (default)", ar: "هذا الكمبيوتر (افتراضي)", ja: "PC (既定)", pt: "Este Computador (padrão)", zh: "此电脑（默认）", cs: "Tento počítač (výchozí)", es: "Este equipo (predeterminado)", de: "Dieser PC (Standard)", fr: "Ce PC (par défaut)", tr: "Bu Bilgisayar (varsayılan)", tw: "本機（預設）", ko: "내 PC (기본값)", uk: "Цей ПК (за замовчуванням)", pl: "Ten komputer (domyślnie)")
 }
 
 fn current_label() -> &'static str {
@@ -146,7 +150,7 @@ fn choose_label() -> &'static str {
 #[allow(unsafe_op_in_unsafe_fn)]
 pub(crate) unsafe fn append(parent: HMENU, cur: &Path) {
     let active = default_start_dir();
-    let is_c = same_target(&active, Path::new(DEFAULT_DIR));
+    let is_c = same_target(&active, Path::new(r"C:\"));
     let is_pc = this_pc(&active);
     let is_hm = is_home(&active);
     let can_cur = can_use_current(cur);
@@ -154,8 +158,8 @@ pub(crate) unsafe fn append(parent: HMENU, cur: &Path) {
     let is_cur = is_custom && can_cur && same_target(&active, cur);
 
     let sub = CreatePopupMenu();
+    menu::item(sub, THIS_PC_ID, "\u{E7F4}", this_pc_default_label(), is_pc);
     menu::item(sub, DEFAULT_C, "\u{EDA2}", default_c_label(), is_c);
-    menu::item(sub, THIS_PC_ID, "\u{E7F4}", pc_label(), is_pc);
     menu::item(sub, HOME, "\u{E80F}", home_label(), is_hm);
     menu::sep(sub);
     if can_cur {
@@ -177,8 +181,8 @@ fn save(h: HWND, value: Option<&str>) {
 /// Applies the "Start folder" menu choice `id`.
 pub(crate) fn pick(h: HWND, id: usize, cur: &Path) {
     match id {
-        DEFAULT_C => save(h, None),
-        THIS_PC_ID => save(h, Some(THIS_PC)),
+        DEFAULT_C => save(h, Some(r"C:\")),
+        THIS_PC_ID => save(h, None),
         HOME => save(h, Some(crate::HOME)),
         CURRENT => {
             if !can_use_current(cur) { return; }
@@ -216,10 +220,10 @@ mod tests {
     #[test]
     fn resolve_default_dir_handles_defaults_this_pc_existing_and_unplugged_paths() {
         let ok = |p: &Path| p == Path::new(r"D:\Work") || p == Path::new(r"D:\") || p == Path::new(r"\\server\share");
-        assert_eq!(resolve_default_dir(None, ok), PathBuf::from(r"C:\"));
-        assert_eq!(resolve_default_dir(Some(""), ok), PathBuf::from(r"C:\"));
-        assert_eq!(resolve_default_dir(Some("   \r\n\t  "), ok), PathBuf::from(r"C:\"));
-        assert_eq!(resolve_default_dir(Some("\u{feff}  \"\" \r\n"), ok), PathBuf::from(r"C:\"));
+        assert_eq!(resolve_default_dir(None, ok), PathBuf::from(THIS_PC));
+        assert_eq!(resolve_default_dir(Some(""), ok), PathBuf::from(THIS_PC));
+        assert_eq!(resolve_default_dir(Some("   \r\n\t  "), ok), PathBuf::from(THIS_PC));
+        assert_eq!(resolve_default_dir(Some("\u{feff}  \"\" \r\n"), ok), PathBuf::from(THIS_PC));
 
         assert_eq!(resolve_default_dir(Some(THIS_PC), |_| false), PathBuf::from(THIS_PC));
         assert_eq!(resolve_default_dir(Some("  \"shell:MyComputerFolder\"\r\n"), |_| false), PathBuf::from(THIS_PC));
@@ -230,19 +234,19 @@ mod tests {
         assert_eq!(resolve_default_dir(Some("\u{feff}D:\r\n"), ok), PathBuf::from(r"D:\"));
         assert_eq!(resolve_default_dir(Some(r"\\server\share\"), ok), PathBuf::from(r"\\server\share"));
 
-        // Deleted folder or unplugged USB / offline network drive falls back cleanly to C:\.
-        assert_eq!(resolve_default_dir(Some(r"E:\USB\Photos"), ok), PathBuf::from(r"C:\"));
-        assert_eq!(resolve_default_dir(Some(r"D:\Deleted"), ok), PathBuf::from(r"C:\"));
+        // Deleted folder or unplugged USB / offline network drive falls back cleanly to This PC.
+        assert_eq!(resolve_default_dir(Some(r"E:\USB\Photos"), ok), PathBuf::from(THIS_PC));
+        assert_eq!(resolve_default_dir(Some(r"D:\Deleted"), ok), PathBuf::from(THIS_PC));
         // Relative paths are never accepted as a default opening path.
-        assert_eq!(resolve_default_dir(Some(r"relative\dir"), |_| true), PathBuf::from(r"C:\"));
+        assert_eq!(resolve_default_dir(Some(r"relative\dir"), |_| true), PathBuf::from(THIS_PC));
     }
 
     #[test]
     fn resolve_loading_dir_avoids_disk_probe_and_keeps_valid_targets() {
-        assert_eq!(resolve_loading_dir(None), PathBuf::from(r"C:\"));
+        assert_eq!(resolve_loading_dir(None), PathBuf::from(THIS_PC));
         assert_eq!(resolve_loading_dir(Some(THIS_PC)), PathBuf::from(THIS_PC));
         assert_eq!(resolve_loading_dir(Some(r"Z:\SlowShare\")), PathBuf::from(r"Z:\SlowShare"));
-        assert_eq!(resolve_loading_dir(Some("not-absolute")), PathBuf::from(r"C:\"));
+        assert_eq!(resolve_loading_dir(Some("not-absolute")), PathBuf::from(THIS_PC));
     }
 
     #[test]
@@ -313,19 +317,19 @@ mod tests {
     fn resolve_new_tab_dir_defaults_to_home_and_honors_start_dir_and_launch_to() {
         let dl = Path::new(r"C:\Users\Alice\Downloads");
         let ok = |p: &Path| p == Path::new(r"D:\Work") || p == dl;
-        // Default (no start-dir.txt, LaunchTo unset or 2): opens Home like stock Windows 11 Explorer.
-        assert_eq!(resolve_new_tab_dir(None, None, Some(dl), ok), PathBuf::from(crate::HOME));
-        assert_eq!(resolve_new_tab_dir(None, Some(2), Some(dl), ok), PathBuf::from(crate::HOME));
+        // Default (no start-dir.txt, LaunchTo unset or 2): opens This PC in Molt Explorer.
+        assert_eq!(resolve_new_tab_dir(None, None, Some(dl), ok), PathBuf::from(THIS_PC));
+        assert_eq!(resolve_new_tab_dir(None, Some(2), Some(dl), ok), PathBuf::from(THIS_PC));
         // Windows "Open File Explorer to:" registry setting when start-dir.txt is unset.
         assert_eq!(resolve_new_tab_dir(None, Some(1), Some(dl), ok), PathBuf::from(THIS_PC));
         assert_eq!(resolve_new_tab_dir(None, Some(3), Some(dl), ok), PathBuf::from(dl));
-        assert_eq!(resolve_new_tab_dir(None, Some(3), Some(Path::new(r"Z:\Missing")), ok), PathBuf::from(crate::HOME));
+        assert_eq!(resolve_new_tab_dir(None, Some(3), Some(Path::new(r"Z:\Missing")), ok), PathBuf::from(THIS_PC));
         // Explicit start-dir.txt overrides LaunchTo.
         assert_eq!(resolve_new_tab_dir(Some(r"D:\Work"), Some(1), Some(dl), ok), PathBuf::from(r"D:\Work"));
         assert_eq!(resolve_new_tab_dir(Some(THIS_PC), Some(2), Some(dl), ok), PathBuf::from(THIS_PC));
         assert_eq!(resolve_new_tab_dir(Some("shell:HomeFolder"), Some(1), Some(dl), ok), PathBuf::from(crate::HOME));
-        // Unplugged/deleted saved folder falls back to LaunchTo / Home.
-        assert_eq!(resolve_new_tab_dir(Some(r"E:\Gone"), None, Some(dl), ok), PathBuf::from(crate::HOME));
+        // Unplugged/deleted saved folder falls back to LaunchTo / This PC.
+        assert_eq!(resolve_new_tab_dir(Some(r"E:\Gone"), None, Some(dl), ok), PathBuf::from(THIS_PC));
     }
 
     #[test]

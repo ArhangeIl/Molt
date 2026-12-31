@@ -469,6 +469,9 @@ pub fn explorer() -> String {
 }
 /// What Win+E opens: Explorer, or the folder of the user where another program has put itself in charge of folders.
 pub fn files() -> String {
+    if bundled_tool("molt-explorer.exe").is_some() {
+        return explorer();
+    }
     let taken = |class: &str| reg_text(HKEY_CLASSES_ROOT, &format!(r"{class}\shell\open\command"), "").is_some_and(|c| !by_explorer(&c));
     let home = std::env::var("USERPROFILE").ok().filter(|p| Path::new(p).is_dir());
     home.filter(|_| taken("Folder") || taken("Directory")).unwrap_or_else(explorer)

@@ -105,7 +105,12 @@ pub fn install() -> Done {
                     let p = entry.path();
                     if p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
                         if let Some(name) = p.file_name() {
-                            let _ = std::fs::copy(&p, dst_tools.join(name));
+                            let dst = dst_tools.join(name);
+                            let tmp = dst_tools.join(format!("{}.tmp", name.to_string_lossy()));
+                            if std::fs::copy(&p, &tmp).is_ok_and(|n| n > 0) {
+                                let _ = std::fs::rename(&tmp, &dst);
+                            }
+                            let _ = std::fs::remove_file(&tmp);
                         }
                     }
                 }
